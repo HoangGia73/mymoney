@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,10 +36,13 @@ import com.mymoney.app.ui.components.ChoiceDialog
 import com.mymoney.app.ui.components.EmptyContent
 import com.mymoney.app.ui.components.Glyph
 import com.mymoney.app.ui.components.MoneyCard
+import com.mymoney.app.ui.components.MoneyAmount
+import com.mymoney.app.ui.components.MoneyProgress
 import com.mymoney.app.ui.components.ScreenColumn
 import com.mymoney.app.ui.components.ScreenHeading
 import com.mymoney.app.ui.components.SelectionField
 import com.mymoney.app.ui.theme.moneyColors
+import com.mymoney.app.ui.theme.Space
 import java.text.NumberFormat
 
 @Composable
@@ -57,12 +60,18 @@ fun AnalyticsScreen(finance: MockFinance, modifier: Modifier = Modifier) {
       value = cycle.label,
       placeholder = "Chọn chu kỳ",
       onClick = { showCycles = true },
+      leadingIcon = Glyph.CALENDAR,
     )
     MoneyCard(Modifier.fillMaxWidth()) {
-      MetricRow("Tổng thu nhập", summary.income, moneyColors.income)
-      MetricRow("Tổng chi tiêu", summary.expense, moneyColors.expense)
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-      MetricRow("Chênh lệch thu chi", summary.net, MaterialTheme.colorScheme.onSurface)
+      Text("Chênh lệch thu chi", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      MoneyAmount(
+        summary.net.asVnd(), MaterialTheme.typography.headlineMedium, Modifier.fillMaxWidth(),
+        color = if (summary.net < 0) moneyColors.expense else MaterialTheme.colorScheme.onSurface,
+      )
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+        AnalyticsMetric("Tổng thu nhập", summary.income, moneyColors.income, Modifier.weight(1f))
+        AnalyticsMetric("Tổng chi tiêu", summary.expense, moneyColors.expense, Modifier.weight(1f))
+      }
     }
     Text("Phân loại chi tiêu", style = MaterialTheme.typography.titleLarge)
     MoneyCard(Modifier.fillMaxWidth()) {
@@ -90,10 +99,10 @@ fun AnalyticsScreen(finance: MockFinance, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MetricRow(label: String, amount: Long, tint: Color) {
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-    Text(label, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(amount.asVnd(), color = tint, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.End)
+private fun AnalyticsMetric(label: String, amount: Long, tint: Color, modifier: Modifier) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.xxs)) {
+    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+    MoneyAmount(amount.asVnd(), MaterialTheme.typography.titleMedium, Modifier.fillMaxWidth(), color = tint)
   }
 }
 
@@ -104,11 +113,11 @@ private fun ExpenseBreakdown(summary: CycleSummary) {
   val percent = NumberFormat.getPercentInstance(VietnameseLocale).apply { maximumFractionDigits = 1 }
   Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
     Canvas(Modifier.size(184.dp)) {
-      val width = 21.dp.toPx()
+      val width = 16.dp.toPx()
       var startAngle = -90f
       shares.forEachIndexed { index, share ->
         val sweep = (share * 360).toFloat()
-        val gap = if (shares.size == 1) 0f else minOf(4f, sweep / 2)
+        val gap = if (shares.size == 1) 0f else minOf(7f, sweep / 3)
         drawArc(
           color = colors[index],
           startAngle = startAngle + gap / 2,
@@ -121,19 +130,22 @@ private fun ExpenseBreakdown(summary: CycleSummary) {
         startAngle += sweep
       }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(max = 136.dp), horizontalAlignment = Alignment.CenterHorizontally) {
       Text("Tổng chi tiêu", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-      Text(summary.expense.asVnd(), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+      MoneyAmount(summary.expense.asVnd(), MaterialTheme.typography.titleLarge, alignment = TextAlign.Center)
     }
   }
   summary.expensesByCategory.forEachIndexed { index, entry ->
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-      Box(Modifier.size(10.dp).background(colors[index], CircleShape))
-      Column(Modifier.weight(1f)) {
-        Text(entry.category.label, style = MaterialTheme.typography.titleMedium)
-        Text(entry.amount.asVnd(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).background(colors[index], CircleShape))
+        Column(Modifier.weight(1f)) {
+          Text(entry.category.label, style = MaterialTheme.typography.titleSmall)
+          MoneyAmount(entry.amount.asVnd(), MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(percent.format(shares[index]), style = MaterialTheme.typography.labelLarge)
       }
-      Text(percent.format(shares[index]), style = MaterialTheme.typography.labelLarge)
+      MoneyProgress(progress = { shares[index].toFloat() }, color = colors[index])
     }
   }
 }

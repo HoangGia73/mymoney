@@ -2,10 +2,13 @@ package com.mymoney.app.ui.screens.transaction
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -27,11 +30,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.mymoney.app.model.asDateLabel
 import com.mymoney.app.ui.components.Glyph
 import com.mymoney.app.ui.components.MoneyIcon
+import com.mymoney.app.ui.theme.Space
 import java.time.LocalDate
 import java.time.YearMonth
+
+private val Weekdays = listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN")
 
 @Composable
 internal fun TransactionDateDialog(
@@ -42,11 +49,10 @@ internal fun TransactionDateDialog(
 ) {
   var shownMonth by rememberSaveable { mutableStateOf(YearMonth.from(selectedDate).toString()) }
   val month = YearMonth.parse(shownMonth)
-  val offset = month.atDay(1).dayOfWeek.value - 1
-  val rows = (offset + month.lengthOfMonth() + 6) / 7
-
   AlertDialog(
     onDismissRequest = onDismiss,
+    modifier = Modifier.padding(horizontal = Space.xs).widthIn(max = 440.dp).fillMaxWidth(),
+    properties = DialogProperties(usePlatformDefaultWidth = false),
     title = { Text("Ngày giao dịch") },
     text = {
       Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -62,47 +68,72 @@ internal fun TransactionDateDialog(
             MoneyIcon(Glyph.CHEVRON_RIGHT, description = "Tháng sau")
           }
         }
+        CalendarDays(month, selectedDate, today, onSelect)
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("Đóng") } },
+  )
+}
+
+@Composable
+private fun CalendarDays(month: YearMonth, selectedDate: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit) {
+  BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val columns = (maxWidth / Space.touch).toInt().coerceIn(1, Weekdays.size)
+    val compact = columns < Weekdays.size
+    val offset = if (compact) 0 else month.atDay(1).dayOfWeek.value - 1
+    val rows = (offset + month.lengthOfMonth() + columns - 1) / columns
+    Column {
+      if (!compact) {
         Row(Modifier.fillMaxWidth()) {
-          listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEach { weekday ->
+          Weekdays.forEach { weekday ->
             Box(Modifier.weight(1f).heightIn(min = 28.dp), contentAlignment = Alignment.Center) {
               Text(weekday, style = MaterialTheme.typography.labelSmall)
             }
           }
         }
-        repeat(rows) { week ->
-          Row(Modifier.fillMaxWidth()) {
-            repeat(7) { day ->
-              val dayNumber = week * 7 + day - offset + 1
-              if (dayNumber in 1..month.lengthOfMonth()) {
-                val date = month.atDay(dayNumber)
-                val selected = date == selectedDate
-                Surface(
-                  modifier = Modifier.weight(1f).heightIn(min = 44.dp)
-                    .selectable(selected, enabled = date <= today, role = Role.Button, onClick = { onSelect(date) })
-                    .semantics { contentDescription = date.asDateLabel() },
-                  shape = CircleShape,
-                  color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Text(
-                      dayNumber.toString(),
-                      style = MaterialTheme.typography.bodyMedium,
-                      color = when {
-                        selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                        date > today -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                        else -> MaterialTheme.colorScheme.onSurface
-                      },
-                    )
-                  }
-                }
-              } else {
-                Box(Modifier.weight(1f))
-              }
+      }
+      repeat(rows) { row ->
+        Row(Modifier.fillMaxWidth()) {
+          repeat(columns) { column ->
+            val day = row * columns + column - offset + 1
+            if (day in 1..month.lengthOfMonth()) {
+              val date = month.atDay(day)
+              CalendarDay(date, date == selectedDate, date <= today, compact, Modifier.weight(1f), onSelect)
+            } else {
+              Box(Modifier.weight(1f))
             }
           }
         }
       }
-    },
-    confirmButton = { TextButton(onClick = onDismiss) { Text("Đóng") } },
-  )
+    }
+  }
+}
+
+@Composable
+private fun CalendarDay(
+  date: LocalDate,
+  selected: Boolean,
+  enabled: Boolean,
+  showWeekday: Boolean,
+  modifier: Modifier,
+  onSelect: (LocalDate) -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+  val tint = when {
+    selected -> colors.onPrimaryContainer
+    enabled -> colors.onSurface
+    else -> colors.onSurfaceVariant.copy(alpha = 0.55f)
+  }
+  Surface(
+    modifier = modifier.heightIn(min = Space.touch)
+      .selectable(selected, enabled = enabled, role = Role.Button, onClick = { onSelect(date) })
+      .semantics { contentDescription = date.asDateLabel() },
+    shape = CircleShape,
+    color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+  ) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+      Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium, color = tint)
+      if (showWeekday) Text(Weekdays[date.dayOfWeek.value - 1], style = MaterialTheme.typography.labelSmall, color = tint)
+    }
+  }
 }

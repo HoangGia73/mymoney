@@ -38,7 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mymoney.app.data.mock.MockFinance
 import com.mymoney.app.ui.components.Glyph
@@ -49,12 +52,14 @@ import com.mymoney.app.ui.screens.settings.SettingsScreen
 import com.mymoney.app.ui.screens.transaction.TransactionScreen
 import com.mymoney.app.ui.screens.wallet.WalletScreen
 import com.mymoney.app.ui.theme.ThemeMode
+import com.mymoney.app.ui.theme.MoneyShape
+import com.mymoney.app.ui.theme.Space
 import java.time.LocalDate
 
 private enum class Destination(val label: String, val glyph: Glyph) {
   HOME("Trang chủ", Glyph.HOME),
   WALLET("Ví tiền", Glyph.WALLET),
-  TRANSACTION("Thêm giao dịch", Glyph.PLUS),
+  TRANSACTION("Thêm", Glyph.PLUS),
   ANALYTICS("Thống kê", Glyph.CHART),
   SETTINGS("Cài đặt", Glyph.SETTINGS),
 }
@@ -112,34 +117,46 @@ private fun MoneyNavigationBar(selected: Destination, onSelect: (Destination) ->
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
       contentAlignment = Alignment.Center,
     ) {
-      Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().selectableGroup()) {
+      Row(
+        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = Space.xs).selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         Destination.entries.forEach { item ->
           val addAction = item == Destination.TRANSACTION
           val active = selected == item
           val tint = if (active) colors.primary else colors.onSurfaceVariant
+          val actionLabel = if (addAction) Modifier.semantics { contentDescription = "Thêm giao dịch" } else Modifier
           Column(
             Modifier.weight(1f)
-              .heightIn(min = 72.dp)
+              .heightIn(min = 68.dp)
               .selectable(active, role = Role.Tab, onClick = { onSelect(item) })
-              .padding(horizontal = 2.dp, vertical = 8.dp),
+              .then(actionLabel)
+              .padding(vertical = Space.xxs),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+              verticalArrangement = Arrangement.spacedBy(Space.xxs, Alignment.CenterVertically),
           ) {
             Box(
-              modifier = Modifier.size(width = 48.dp, height = if (addAction) 34.dp else 32.dp)
+              modifier = Modifier.size(width = if (addAction) 48.dp else 40.dp, height = if (addAction) 40.dp else 32.dp)
                 .background(
                   color = when {
                     addAction -> colors.primary
                     active -> colors.primaryContainer
                     else -> colors.surface
                   },
-                  shape = RoundedCornerShape(12.dp),
+                  shape = if (addAction) MoneyShape.field else RoundedCornerShape(50),
                 ),
               contentAlignment = Alignment.Center,
             ) {
               MoneyIcon(item.glyph, tint = if (addAction) colors.onPrimary else tint, size = 22.dp)
             }
-            Text(item.label, color = tint, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+            Text(
+              item.label,
+              color = tint,
+              style = MaterialTheme.typography.labelSmall,
+              textAlign = TextAlign.Center,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
       }

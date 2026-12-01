@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.mymoney.app.ui.theme.MoneyShape
+import com.mymoney.app.ui.theme.Space
 
 @Composable
 fun SelectionField(
@@ -31,6 +32,7 @@ fun SelectionField(
   placeholder: String,
   onClick: () -> Unit,
   icon: Glyph = Glyph.CHEVRON_DOWN,
+  leadingIcon: Glyph? = null,
   error: String? = null,
 ) {
   val colors = MaterialTheme.colorScheme
@@ -38,20 +40,25 @@ fun SelectionField(
     Surface(
       onClick = onClick,
       modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(16.dp),
-      border = BorderStroke(1.dp, if (error != null) colors.error else colors.outline),
+      shape = MoneyShape.field,
+      border = if (error == null) null else BorderStroke(1.dp, colors.error),
       color = colors.surface,
     ) {
       Row(
-        Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.heightIn(min = 56.dp).padding(horizontal = Space.md, vertical = Space.xs),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        if (leadingIcon != null) IconBadge(leadingIcon, colors.primary)
         Column(Modifier.weight(1f)) {
           Text(label, color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-          Text(value ?: placeholder, color = if (value == null) colors.onSurfaceVariant else colors.onSurface)
+          Text(
+            value ?: placeholder,
+            color = if (value == null) colors.onSurfaceVariant else colors.onSurface,
+            style = MaterialTheme.typography.titleSmall,
+          )
         }
-        MoneyIcon(icon, tint = colors.onSurfaceVariant)
+        MoneyIcon(icon, tint = colors.onSurfaceVariant, size = 20.dp)
       }
     }
     if (error != null) {

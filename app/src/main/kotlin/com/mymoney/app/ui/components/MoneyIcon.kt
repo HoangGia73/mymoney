@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.mymoney.app.model.Category
 
 enum class Glyph(val outline: String) {
+  BRAND("M5 18V13 M12 18V9 M19 18V5 M4 21H20"),
   HOME("M3 10L12 3L21 10V20H15V14H9V20H3Z"),
   WALLET("M20 8V6H5C2 6 2 3 5 3H18V6 M3 5V18Q3 21 6 21H20V8Z M20 11H15Q11 14 15 17H20 M15.5 14H16"),
   PLUS("M12 5V19 M5 12H19"),
