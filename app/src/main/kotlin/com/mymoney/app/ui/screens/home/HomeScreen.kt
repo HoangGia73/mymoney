@@ -80,7 +80,10 @@ fun HomeScreen(
     CycleCard(summary)
 
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-      Text("Giao dịch gần đây", style = MaterialTheme.typography.titleLarge)
+      Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Giao dịch gần đây", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+        TextButton(onClick = {}, enabled = false) { Text("Xem tất cả") }
+      }
       if (summary.transactions.isEmpty()) {
         MoneyCard(Modifier.fillMaxWidth()) {
           EmptyContent(Glyph.RECEIPT, "Chưa có giao dịch", "Giao dịch trong kỳ sẽ xuất hiện tại đây.")
@@ -156,7 +159,7 @@ private fun CycleCard(summary: CycleSummary) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
       MoneyIcon(Glyph.CALENDAR, MaterialTheme.colorScheme.primary, size = 22.dp)
       Column(Modifier.weight(1f)) {
-        Text("Chu kỳ hiện tại", style = MaterialTheme.typography.titleMedium)
+        Text("Chu kỳ tài chính", style = MaterialTheme.typography.titleMedium)
         Text(summary.cycle.label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
       }
     }

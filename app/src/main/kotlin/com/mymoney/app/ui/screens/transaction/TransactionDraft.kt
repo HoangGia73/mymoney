@@ -3,6 +3,7 @@ package com.mymoney.app.ui.screens.transaction
 import androidx.compose.runtime.saveable.listSaver
 import com.mymoney.app.model.Category
 import com.mymoney.app.model.TransactionType
+import com.mymoney.app.model.Wallet
 import com.mymoney.app.model.WalletId
 import java.time.LocalDate
 
@@ -19,13 +20,37 @@ data class TransactionDraft(
   fun changeAccount(newAccount: WalletId) =
     copy(account = newAccount, destination = destination.takeUnless { it == newAccount })
 
-  fun validate(amount: CharSequence, today: LocalDate): DraftErrors = DraftErrors(
-    amount = amount.toString().toLongOrNull()?.let { it <= 0 } ?: true,
-    account = account == null,
-    destination = type == TransactionType.TRANSFER && (destination == null || destination == account),
-    category = type != TransactionType.TRANSFER && category?.type != type,
-    date = date > today,
-  )
+  fun validate(amount: CharSequence, today: LocalDate, wallets: List<Wallet>): DraftValidation {
+    val source = wallets.find { it.id == account }
+    val transfer = type == TransactionType.TRANSFER
+    val income = type == TransactionType.INCOME
+    val target = if (transfer && destination != account) wallets.find { it.id == destination } else null
+    val value = amount.toString().toLongOrNull()
+    val amountIssue = when {
+      value == null || value <= 0L -> AmountIssue.NON_POSITIVE
+      source != null && !income && value > source.balance -> AmountIssue.INSUFFICIENT_FUNDS
+      // Keep previews representable as Long even when input and the current balance are individually valid.
+      income && source != null && value > Long.MAX_VALUE - source.balance -> AmountIssue.BALANCE_OVERFLOW
+      target != null && value > Long.MAX_VALUE - target.balance -> AmountIssue.BALANCE_OVERFLOW
+      else -> null
+    }
+    val validAmount = value.takeIf { amountIssue == null }
+    return DraftValidation(
+      errors = DraftErrors(
+        amount = amountIssue,
+        account = source == null,
+        destination = transfer && target == null,
+        category = !transfer && category?.type != type,
+        date = date > today,
+      ),
+      sourceAfter = if (source != null && validAmount != null) {
+        if (income) source.balance + validAmount else source.balance - validAmount
+      } else null,
+      destinationAfter = if (source != null && target != null && validAmount != null) {
+        target.balance + validAmount
+      } else null,
+    )
+  }
 
   companion object {
     val Saver = listSaver<TransactionDraft, String>(
@@ -46,12 +71,16 @@ data class TransactionDraft(
   }
 }
 
+enum class AmountIssue { NON_POSITIVE, INSUFFICIENT_FUNDS, BALANCE_OVERFLOW }
+
 data class DraftErrors(
-  val amount: Boolean = false,
-  val account: Boolean = false,
-  val destination: Boolean = false,
-  val category: Boolean = false,
-  val date: Boolean = false,
+  val amount: AmountIssue?,
+  val account: Boolean,
+  val destination: Boolean,
+  val category: Boolean,
+  val date: Boolean,
 ) {
-  val any: Boolean get() = amount || account || destination || category || date
+  val any: Boolean get() = amount != null || account || destination || category || date
 }
+
+data class DraftValidation(val errors: DraftErrors, val sourceAfter: Long?, val destinationAfter: Long?)

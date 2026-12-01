@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.insert
 import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -56,8 +57,10 @@ import com.mymoney.app.model.TransactionType
 import com.mymoney.app.model.Wallet
 import com.mymoney.app.model.WalletId
 import com.mymoney.app.model.asDateLabel
+import com.mymoney.app.model.asVnd
 import com.mymoney.app.ui.components.ChoiceDialog
 import com.mymoney.app.ui.components.Glyph
+import com.mymoney.app.ui.components.MoneyAmount
 import com.mymoney.app.ui.components.MoneyCard
 import com.mymoney.app.ui.components.MoneyIconButton
 import com.mymoney.app.ui.components.ScreenColumn
@@ -87,14 +90,16 @@ fun TransactionScreen(
   var draft by rememberSaveable(stateSaver = TransactionDraft.Saver) { mutableStateOf(TransactionDraft(today)) }
   val amount = rememberTextFieldState()
   val note = rememberTextFieldState()
-  var submitted by rememberSaveable { mutableStateOf(false) }
   var dialog by rememberSaveable { mutableStateOf<FormDialog?>(null) }
-  val errors = if (submitted) draft.validate(amount.text, today) else DraftErrors()
+  val validation = draft.validate(amount.text, today, wallets)
+  val errors = validation.errors
   val transfer = draft.type == TransactionType.TRANSFER
   val categories = Category.entries.filter { it.type == draft.type }
   val focus = LocalFocusManager.current
   val dismiss = { dialog = null }
-  fun walletName(id: WalletId?) = wallets.find { it.id == id }?.name
+  fun wallet(id: WalletId?) = wallets.find { it.id == id }
+  val source = wallet(draft.account)
+  val destination = if (transfer) wallet(draft.destination) else null
   fun openDialog(next: FormDialog) {
     focus.clearFocus()
     dialog = next
@@ -107,24 +112,30 @@ fun TransactionScreen(
         ScreenHeading("Thêm giao dịch")
       }
       TransactionTypePicker(draft.type) { draft = draft.changeType(it) }
-      AmountEntry(amount, errors.amount)
+      AmountEntry(
+        amount,
+        if (amount.text.isEmpty()) null else when (errors.amount) {
+          AmountIssue.NON_POSITIVE -> "Nhập số tiền lớn hơn 0 ₫."
+          AmountIssue.INSUFFICIENT_FUNDS -> "Số tiền vượt số dư khả dụng."
+          AmountIssue.BALANCE_OVERFLOW -> "Số dư dự kiến vượt giới hạn."
+          null -> null
+        },
+      )
       Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         SelectionField(
           label = if (transfer) "Tài khoản nguồn" else "Tài khoản",
-          value = walletName(draft.account),
+          value = source?.name,
           placeholder = "Chọn tài khoản",
           onClick = { openDialog(FormDialog.ACCOUNT) },
           leadingIcon = Glyph.WALLET,
-          error = if (errors.account) "Chọn tài khoản." else null,
         )
         if (transfer) {
           SelectionField(
             label = "Tài khoản đích",
-            value = walletName(draft.destination),
+            value = destination?.name,
             placeholder = "Chọn tài khoản nhận",
             onClick = { openDialog(FormDialog.DESTINATION) },
             leadingIcon = Glyph.DOWN_LEFT,
-            error = if (errors.destination) "Chọn tài khoản khác tài khoản nguồn." else null,
           )
         } else {
           SelectionField(
@@ -133,7 +144,18 @@ fun TransactionScreen(
             placeholder = "Chọn danh mục",
             onClick = { openDialog(FormDialog.CATEGORY) },
             leadingIcon = Glyph.RECEIPT,
-            error = if (errors.category) "Chọn danh mục." else null,
+          )
+        }
+        if (source != null) {
+          BalancePreview(
+            available = source.balance,
+            sourceAfter = validation.sourceAfter,
+            destinationAfter = validation.destinationAfter,
+            transfer = transfer,
+            onUseAll = {
+              focus.clearFocus()
+              amount.setTextAndPlaceCursorAtEnd(source.balance.toString())
+            },
           )
         }
         SelectionField(
@@ -151,9 +173,9 @@ fun TransactionScreen(
       Button(
         onClick = {
           focus.clearFocus()
-          submitted = true
-          if (!draft.validate(amount.text, today).any) dialog = FormDialog.NOTICE
+          dialog = FormDialog.NOTICE
         },
+        enabled = !errors.any,
         modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
           .padding(horizontal = Space.page, vertical = Space.xs)
           .heightIn(min = 52.dp),
@@ -169,7 +191,7 @@ fun TransactionScreen(
       title = if (transfer) "Tài khoản nguồn" else "Tài khoản",
       choices = wallets.map { it.id },
       selected = draft.account,
-      label = { walletName(it).orEmpty() },
+      label = { wallet(it)?.name.orEmpty() },
       onSelect = {
         draft = draft.changeAccount(it)
         dismiss()
@@ -180,7 +202,7 @@ fun TransactionScreen(
       title = "Tài khoản đích",
       choices = wallets.map { it.id }.filterNot { it == draft.account },
       selected = draft.destination,
-      label = { walletName(it).orEmpty() },
+      label = { wallet(it)?.name.orEmpty() },
       onSelect = {
         draft = draft.copy(destination = it)
         dismiss()
@@ -247,9 +269,50 @@ private fun TransactionTypePicker(selected: TransactionType, onSelect: (Transact
 }
 
 @Composable
-private fun AmountEntry(amount: TextFieldState, invalid: Boolean) {
+private fun BalancePreview(
+  available: Long,
+  sourceAfter: Long?,
+  destinationAfter: Long?,
+  transfer: Boolean,
+  onUseAll: () -> Unit,
+) {
+  MoneyCard(Modifier.fillMaxWidth()) {
+    BalanceLine("Số dư khả dụng", available)
+    BalanceLine(if (transfer) "Số dư dự kiến nguồn" else "Số dư dự kiến", sourceAfter)
+    if (destinationAfter != null) BalanceLine("Số dư dự kiến đích", destinationAfter)
+    if (transfer) {
+      TextButton(
+        onClick = onUseAll,
+        enabled = available > 0L,
+        modifier = Modifier.align(Alignment.End).heightIn(min = Space.touch),
+      ) {
+        Text("Dùng toàn bộ số dư")
+      }
+    }
+  }
+}
+
+@Composable
+private fun BalanceLine(label: String, value: Long?) {
+  Row(
+    Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(Space.xs),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+      label, Modifier.weight(1.2f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+      style = MaterialTheme.typography.labelMedium,
+    )
+    MoneyAmount(
+      value?.asVnd() ?: "—", MaterialTheme.typography.titleSmall, Modifier.weight(1f),
+      alignment = TextAlign.End,
+    )
+  }
+}
+
+@Composable
+private fun AmountEntry(amount: TextFieldState, message: String?) {
   val colors = MaterialTheme.colorScheme
-  val message = "Nhập số tiền lớn hơn 0 ₫."
   MoneyCard(Modifier.fillMaxWidth(), color = colors.surfaceVariant) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Text("Số tiền", Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
@@ -266,13 +329,13 @@ private fun AmountEntry(amount: TextFieldState, invalid: Boolean) {
         fontSize = base.fontSize * scale,
         lineHeight = base.lineHeight * scale,
         textAlign = TextAlign.Center,
-        color = if (invalid) colors.error else colors.onSurface,
+        color = if (message != null) colors.error else colors.onSurface,
       )
       BasicTextField(
         state = amount,
         modifier = Modifier.fillMaxWidth().semantics {
           contentDescription = "Số tiền (VND)"
-          if (invalid) error(message)
+          if (message != null) error(message)
         },
         textStyle = style,
         cursorBrush = SolidColor(colors.primary),
@@ -288,7 +351,7 @@ private fun AmountEntry(amount: TextFieldState, invalid: Boolean) {
         },
       )
     }
-    if (invalid) Text(message, color = colors.error, style = MaterialTheme.typography.bodySmall)
+    if (message != null) Text(message, color = colors.error, style = MaterialTheme.typography.bodySmall)
   }
 }
 

@@ -18,12 +18,19 @@ class MockFinance(today: LocalDate) {
     ).sortedByDescending { it.date }
 
   val wallets = listOf(
-    Wallet(WalletId.SALARY, "Techcombank", "Tài khoản nhận lương", 1_850_000),
+    Wallet(WalletId.SALARY, "Techcombank", "Tài khoản nhận lương", 1_350_000),
     Wallet(WalletId.SAVINGS, "Techcombank tích lũy", "Tài khoản tiết kiệm", 32_500_000),
-    Wallet(WalletId.SPENDING, "Vietcombank", "Tài khoản chi tiêu", 9_450_000),
-    Wallet(WalletId.CASH, "Tiền mặt", "Chi tiêu hằng ngày", 1_800_000),
+    Wallet(WalletId.SPENDING, "Vietcombank", "Tài khoản chi tiêu", 10_450_000),
+    Wallet(WalletId.CASH, "Tiền mặt", "Chi tiêu hằng ngày", 1_300_000),
   ).map { wallet ->
-    wallet.copy(balance = wallet.balance + entries.filter { it.wallet == wallet.id }.sumOf { it.balanceChange })
+    check(wallet.balance >= 0L) { "Negative opening balance: ${wallet.id}" }
+    val balance = entries.asReversed().filter { it.wallet == wallet.id }.fold(wallet.balance) { available, entry ->
+      check(entry.amount > 0L) { "Invalid mock amount: ${entry.title}" }
+      val next = Math.addExact(available, entry.balanceChange)
+      check(next >= 0L) { "Mock transaction overdraws ${wallet.id}: ${entry.title}" }
+      next
+    }
+    wallet.copy(balance = balance)
   }
 
   val totalBalance: Long = wallets.sumOf { it.balance }

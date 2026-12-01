@@ -1,5 +1,6 @@
 package com.mymoney.app.model
 
+import java.math.MathContext
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -41,6 +42,10 @@ data class Wallet(
   val description: String,
   val balance: Long,
 )
+
+fun Wallet.shareOf(totalBalance: Long): Double =
+  if (totalBalance == 0L) 0.0
+  else balance.toBigDecimal().divide(totalBalance.toBigDecimal(), MathContext.DECIMAL64).toDouble()
 
 enum class Category(val label: String, val type: TransactionType) {
   FOOD("Ăn uống", TransactionType.EXPENSE),
