@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import com.mymoney.app.data.mock.MockFinance
+import com.mymoney.app.domain.model.FinanceZone
 import com.mymoney.app.ui.navigation.MyMoneyApp
 import com.mymoney.app.ui.theme.MyMoneyTheme
 import com.mymoney.app.ui.theme.ThemeMode
@@ -30,7 +31,7 @@ class MainActivity : ComponentActivity() {
         mutableStateOf(ThemeMode.entries.find { it.name == stored } ?: ThemeMode.DARK)
       }
       val dark = mode.isDark()
-      val today = LocalDate.now()
+      val today = LocalDate.now(FinanceZone)
       val finance = remember(today) { MockFinance(today) }
 
       SideEffect {
