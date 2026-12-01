@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">My Money</string>
+    <string name="tagline">Quản lý tài chính cá nhân</string>
+    <string name="version_label">Version %1$s</string>
+</resources>

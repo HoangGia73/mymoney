@@ -1,0 +1,30 @@
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Local SDK and machine-specific files
+local.properties
+
+# Android build outputs
+*.apk
+*.aab
+
+# Signing material
+*.jks
+*.keystore
+
+# Native build outputs
+.cxx/
+.externalNativeBuild/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
