@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,9 +32,11 @@ import com.mymoney.app.ui.components.ScreenHeading
 import com.mymoney.app.ui.theme.ThemeMode
 import com.mymoney.app.ui.theme.MoneyShape
 import com.mymoney.app.ui.theme.Space
+import com.mymoney.app.ui.privacy.LocalBalancesVisible
 
 @Composable
-fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit, modifier: Modifier = Modifier) {
+fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit, onBalanceVisibilityChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+  val balancesVisible = LocalBalancesVisible.current
   ScreenColumn(modifier) {
     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
       IconBadge(Glyph.BRAND, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
@@ -66,6 +69,12 @@ fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit, modifier
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
       Text("Dữ liệu và bảo mật", style = MaterialTheme.typography.titleLarge)
       MoneyCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+          Text("Hiển thị số dư", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+          TextButton(onClick = { onBalanceVisibilityChange(!balancesVisible) }) {
+            Text(if (balancesVisible) "Đang hiện" else "Đang ẩn")
+          }
+        }
         SettingRow(Glyph.LOCK, "Bảo mật", "Chưa triển khai")
         SettingRow(Glyph.CLOUD, "Sao lưu và khôi phục", "Chưa triển khai")
       }

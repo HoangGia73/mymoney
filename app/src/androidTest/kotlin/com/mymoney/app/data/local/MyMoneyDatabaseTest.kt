@@ -11,7 +11,9 @@ import com.mymoney.app.data.local.database.insertTransactionWithEntries
 import com.mymoney.app.data.local.entity.LedgerEntryEntity
 import com.mymoney.app.data.local.entity.TransactionEntity
 import com.mymoney.app.data.local.seed.DatabaseSeed
-import com.mymoney.app.data.repository.LocalFinanceRepository
+import com.mymoney.app.data.repository.FinancialRepository
+import com.mymoney.app.domain.finance.FinancialEngine
+import com.mymoney.app.domain.finance.FinancialResult
 import com.mymoney.app.domain.model.AccountType
 import com.mymoney.app.domain.model.CategoryType
 import com.mymoney.app.domain.model.FinancialWindow
@@ -49,10 +51,12 @@ class MyMoneyDatabaseTest {
   private val food = DatabaseSeed.categoryId(CategoryType.EXPENSE, "food")
   private val pay = DatabaseSeed.categoryId(CategoryType.INCOME, "salary")
   private lateinit var db: MyMoneyDatabase
+  private lateinit var engine: FinancialEngine
 
   @Before
   fun setUp() {
     db = MyMoneyDatabase.configure(Room.inMemoryDatabaseBuilder(context, MyMoneyDatabase::class.java)).build()
+    engine = FinancialEngine(FinancialRepository(db))
     runBlocking { DatabaseSeed.apply(db, opened) }
   }
 
@@ -67,7 +71,8 @@ class MyMoneyDatabaseTest {
     assertEquals(listOf("Techcombank", "Techcombank tích lũy", "Vietcombank", "Tiền mặt"), accounts.map { it.name })
     assertEquals(listOf(AccountType.BANK, AccountType.SAVINGS, AccountType.BANK, AccountType.CASH), accounts.map { it.type })
     assertTrue(accounts.all { it.openingAt == opened && it.openingBalance == 0L })
-    assertEquals(listOf(0L, 0L, 0L, 0L), db.accounts().observeBalances().first().map { it.balance })
+    val balances = (engine.observeBalances().first() as FinancialResult.Success).value
+    assertEquals(listOf(0L, 0L, 0L, 0L), balances.byAccount.values.toList())
     assertEquals(LedgerTotals(0L, 0L), db.ledger().totalsForAccount(salary))
     assertTrue(db.transactions().observeInRange(opened, cycleStart).first().isEmpty())
 
@@ -111,7 +116,7 @@ class MyMoneyDatabaseTest {
 
     assertNull(db.transactions().findById(income.id))
     assertNull(db.ledger().findById(entry.id))
-    assertEquals(0L, db.accounts().findBalance(salary)?.balance)
+    assertEquals(FinancialResult.Success(0L), engine.getBalance(salary))
   }
 
   @Test
@@ -177,11 +182,11 @@ class MyMoneyDatabaseTest {
     db.insertTransactionWithEntries(expense, listOf(leg(expense, salary, LedgerDirection.OUT)))
     db.insertTransactionWithEntries(transfer, listOf(leg(transfer, salary, LedgerDirection.OUT), leg(transfer, cash, LedgerDirection.IN)))
     val income = postIncome(amount = 500L, at = cycleStart.plusSeconds(2))
-    val repository = LocalFinanceRepository(db)
+    val repository = FinancialRepository(db)
 
-    assertEquals(1_200L, db.accounts().findBalance(salary)?.balance)
-    assertEquals(200L, db.accounts().findBalance(cash)?.balance)
-    assertEquals(1_400L, repository.observeBalances().first().sumOf { it.balance })
+    assertEquals(FinancialResult.Success(1_200L), engine.getBalance(salary))
+    assertEquals(FinancialResult.Success(200L), engine.getBalance(cash))
+    assertEquals(FinancialResult.Success(1_400L), engine.getTotalAssets())
     assertEquals(LedgerTotals(500L, 300L), db.ledger().totalsForAccount(salary))
     assertEquals(LedgerTotals(200L, 0L), db.ledger().totalsForAccount(cash))
     assertEquals(listOf(income, transfer, expense), repository.observeAccountHistory(salary).first())
@@ -196,7 +201,7 @@ class MyMoneyDatabaseTest {
     val last = postIncome(at = window.endExclusive.minusMillis(1))
     postIncome(at = window.endExclusive)
 
-    assertEquals(listOf(last, first), LocalFinanceRepository(db).observeTransactions(window).first())
+    assertEquals(listOf(last, first), FinancialRepository(db).observeTransactions(window).first())
   }
 
   @Test
@@ -204,8 +209,8 @@ class MyMoneyDatabaseTest {
     val values = Channel<Long>(Channel.UNLIMITED)
     withTimeout(10_000) {
       val observation = launch {
-        LocalFinanceRepository(db).observeBalances().take(2).collect { balances ->
-          values.send(balances.single { it.accountId == salary }.balance)
+        engine.observeBalances().take(2).collect { result ->
+          values.send((result as FinancialResult.Success).value.byAccount.getValue(salary))
         }
       }
       assertEquals(0L, values.receive())
@@ -233,7 +238,7 @@ class MyMoneyDatabaseTest {
       try {
         DatabaseSeed.apply(reopened, cycleStart)
         assertEquals(income, reopened.transactions().findById(income.id))
-        assertEquals(325L, reopened.accounts().findBalance(cash)?.balance)
+        assertEquals(FinancialResult.Success(325L), FinancialEngine(FinancialRepository(reopened)).getBalance(cash))
         assertEquals(opened, reopened.accounts().findById(cash)?.openingAt)
       } finally {
         reopened.close()
@@ -254,13 +259,13 @@ class MyMoneyDatabaseTest {
     assertNull(db.transactions().findById(transfer.id))
     assertNull(db.ledger().findById(debit.id))
     assertNull(db.ledger().findById(credit.id))
-    assertEquals(0L, db.accounts().findBalance(salary)?.balance)
+    assertEquals(FinancialResult.Success(0L), engine.getBalance(salary))
   }
 
   @Test
   fun exportedSchemaMatchesTheOpenedDatabase() = runBlocking {
     val assets = InstrumentationRegistry.getInstrumentation().context.assets
-    val export = assets.open("com.mymoney.app.data.local.database.MyMoneyDatabase/1.json")
+    val export = assets.open("com.mymoney.app.data.local.database.MyMoneyDatabase/3.json")
       .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
     val schema = withContext(Dispatchers.IO) {
       val database = db.openHelper.readableDatabase
@@ -271,12 +276,12 @@ class MyMoneyDatabaseTest {
       database.version to identity
     }
 
-    assertEquals(1, schema.first)
+    assertEquals(3, schema.first)
     assertEquals(export.getInt("version"), schema.first)
     assertEquals(export.getString("identityHash"), schema.second)
     val tables = export.getJSONArray("entities")
     assertEquals(
-      setOf("accounts", "categories", "transactions", "ledger_entries"),
+      setOf("accounts", "app_state", "categories", "transactions", "ledger_entries", "operation_tombstones"),
       (0 until tables.length()).map { tables.getJSONObject(it).getString("tableName") }.toSet(),
     )
   }
@@ -292,7 +297,7 @@ class MyMoneyDatabaseTest {
     categoryId = when (type) {
       TransactionType.INCOME -> pay
       TransactionType.EXPENSE -> food
-      TransactionType.TRANSFER -> null
+      TransactionType.TRANSFER, TransactionType.ADJUSTMENT -> null
     },
   )
 

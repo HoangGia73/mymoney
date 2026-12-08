@@ -17,7 +17,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mymoney.app.model.Category
 
 enum class Glyph(val outline: String) {
   BRAND("M5 18V13 M12 18V9 M19 18V5 M4 21H20"),
@@ -49,14 +48,6 @@ enum class Glyph(val outline: String) {
   LOCK("M6 10H18V21H6Z M8 10V7A4 4 0 0 1 16 7V10 M12 14V17"),
   CLOUD("M6 18Q2 18 2 14Q2 10 7 10Q8 4 13 4Q18 4 19 10Q22 10 22 14Q22 18 18 18Z"),
   CHECK("M5 12L10 17L20 7"),
-}
-
-fun Category.glyph(): Glyph = when (this) {
-  Category.FOOD -> Glyph.FOOD
-  Category.SHOPPING -> Glyph.BAG
-  Category.TRANSPORT -> Glyph.CAR
-  Category.BILLS, Category.OTHER_EXPENSE -> Glyph.RECEIPT
-  Category.SALARY, Category.BONUS, Category.OTHER_INCOME -> Glyph.DOWN_LEFT
 }
 
 @Composable

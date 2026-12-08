@@ -1,6 +1,5 @@
 package com.mymoney.app.data.local.dao
 
-import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -9,33 +8,38 @@ import androidx.room.Update
 import com.mymoney.app.data.local.entity.AccountEntity
 import kotlinx.coroutines.flow.Flow
 
-internal data class AccountBalance(@ColumnInfo(name = "account_id") val accountId: String, val balance: Long)
-
-private const val BALANCES = """
-  SELECT a.id AS account_id, (
-    SELECT SUM(delta) FROM (
-      SELECT a.opening_balance AS delta
-      UNION ALL
-      SELECT CASE e.direction WHEN 'IN' THEN e.amount ELSE -e.amount END
-      FROM ledger_entries AS e WHERE e.account_id = a.id
-    )
-  ) AS balance
-  FROM accounts AS a
-"""
+private const val ORDERED_ACCOUNTS = "SELECT * FROM accounts ORDER BY is_active DESC, sort_order, id"
+private const val ACTIVE_ACCOUNTS = "SELECT * FROM accounts WHERE is_active = 1 ORDER BY sort_order, id"
+private const val ARCHIVED_ACCOUNTS = "SELECT * FROM accounts WHERE is_active = 0 ORDER BY sort_order, id"
 
 @Dao
 internal interface AccountDao {
   @Query("SELECT * FROM accounts WHERE id = :id")
   suspend fun findById(id: String): AccountEntity?
 
-  @Query("SELECT * FROM accounts ORDER BY is_active DESC, sort_order, id")
+  @Query("SELECT * FROM accounts WHERE id = :id")
+  fun observeById(id: String): Flow<AccountEntity?>
+
+  @Query(ORDERED_ACCOUNTS)
   fun observeAll(): Flow<List<AccountEntity>>
 
-  @Query(BALANCES + " WHERE a.id = :id")
-  suspend fun findBalance(id: String): AccountBalance?
+  @Query(ACTIVE_ACCOUNTS)
+  fun observeActive(): Flow<List<AccountEntity>>
 
-  @Query(BALANCES + " ORDER BY a.is_active DESC, a.sort_order, a.id")
-  fun observeBalances(): Flow<List<AccountBalance>>
+  @Query(ARCHIVED_ACCOUNTS)
+  fun observeArchived(): Flow<List<AccountEntity>>
+
+  @Query(ORDERED_ACCOUNTS)
+  suspend fun listAll(): List<AccountEntity>
+
+  @Query(ACTIVE_ACCOUNTS)
+  suspend fun listActive(): List<AccountEntity>
+
+  @Query("SELECT COALESCE(MAX(sort_order), -1) FROM accounts")
+  suspend fun maxSortOrder(): Int
+
+  @Query("SELECT EXISTS (SELECT 1 FROM accounts WHERE typeof(opening_balance) != 'integer' OR opening_balance < 0)")
+  suspend fun hasInvalidOpeningBalance(): Boolean
 
   @Insert
   suspend fun insert(account: AccountEntity)

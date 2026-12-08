@@ -1,0 +1,10 @@
+﻿from phase37_ui import *
+time.sleep(2)
+tap('Thêm'); tap('Thu nhập'); amount('100000'); tap('Chọn tài khoản'); tap('Techcombank'); tap('Chọn danh mục'); tap('Lương'); tap('Lưu giao dịch'); tap('Lưu giao dịch')
+adb('shell','input','swipe',540,1800,540,800,350)
+assert 'Không thể truy cập cơ sở dữ liệu cục bộ.' in texts()
+assert 'Lịch sử giao dịch' not in texts()
+print('PASS database error stays on editor')
+adb('shell','am','start','-f','0x20000000','-n','com.mymoney.app/.FinancialQaActivity','--ez','clearFailure','true')
+tap('Lưu giao dịch')
+print('\n'.join(texts()))

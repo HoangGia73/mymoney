@@ -1,23 +1,27 @@
 # Cơ sở dữ liệu My Money
 
-My Money lưu dữ liệu cục bộ trong `mymoney.db`, schema Room v1. Ứng dụng dùng một instance Room với application context. Khi khởi chạy, ứng dụng khởi tạo dữ liệu mặc định trên luồng I/O. Năm màn hình Phase 3.1 vẫn sử dụng dữ liệu mẫu trong bộ nhớ.
+My Money lưu dữ liệu cục bộ trong `mymoney.db`, schema Room v3. Ứng dụng dùng một instance Room với application context. Khi khởi chạy, ứng dụng khởi tạo metadata mặc định trên luồng I/O. Các màn account setup, ví, tài khoản và quản lý giao dịch dùng dữ liệu Room thật.
 
 ## Bảng và trường
 
 | Bảng / Entity | Trường |
 | --- | --- |
-| `accounts` / `AccountEntity` | `id`, `name`, `type` (`BANK`, `SAVINGS`, `CASH`), `opening_balance`, `opening_at`, `icon`, `color`, `is_active`, `sort_order`, `created_at`, `updated_at` |
+| `accounts` / `AccountEntity` | `id`, `name`, `description` (nullable), `type` (`BANK`, `SAVINGS`, `CASH`), `opening_balance`, `opening_at`, `icon`, `color`, `is_active`, `sort_order`, `created_at`, `updated_at` |
+| `app_state` / `AppStateEntity` | `id` (singleton `1`), `account_setup_complete`, `updated_at` |
 | `categories` / `CategoryEntity` | `id`, `name`, `type` (`INCOME`, `EXPENSE`), `icon`, `color`, `is_active`, `sort_order`, `created_at`, `updated_at` |
-| `transactions` / `TransactionEntity` | `id`, `type` (`INCOME`, `EXPENSE`, `TRANSFER`), `amount`, `category_id` (nullable), `occurred_at`, `note` (nullable), `source` (`MANUAL`, `BANK_NOTIFICATION`), `external_reference` (nullable), `created_at`, `updated_at` |
+| `transactions` / `TransactionEntity` | `id`, `type` (`INCOME`, `EXPENSE`, `TRANSFER`, `ADJUSTMENT`), `amount`, `category_id` (nullable), `occurred_at`, `note` (nullable), `source` (`MANUAL`, `BANK_NOTIFICATION`), `external_reference` (nullable), `created_at`, `updated_at` |
 | `ledger_entries` / `LedgerEntryEntity` | `id`, `transaction_id`, `account_id`, `direction` (`IN`, `OUT`), `amount`, `created_at` |
+| `operation_tombstones` / `OperationTombstoneEntity` | `operation_id`, payload create gốc (`type`, `amount`, `category_id`, `occurred_at`, `note`, `account_directions`), `deleted_at` |
 
-Mỗi `id` là khóa chính UUID lưu dưới dạng `TEXT`. UUID ngẫu nhiên cho bản ghi mới giúp giữ ID ổn định qua sao lưu và khôi phục trong tương lai. Bản ghi mặc định dùng UUID tạo từ namespace của ứng dụng và khóa nội bộ cố định. Đổi tên hoặc ẩn bản ghi không thay đổi ID. Hai danh mục «Khác» có khóa riêng theo loại.
+Mỗi `id` là khóa chính UUID lưu dưới dạng `TEXT`. Giao dịch qua Financial Engine dùng UUID thao tác làm ID. UUID giữ định danh ổn định qua sao lưu và khôi phục trong tương lai. Bản ghi mặc định dùng UUID tạo từ namespace của ứng dụng và khóa nội bộ cố định. Đổi tên hoặc ẩn bản ghi giữ nguyên ID. Hai danh mục «Khác» có khóa riêng theo loại.
 
 Số tiền VND dùng `Long` và SQLite `INTEGER`, số tiền mở sổ có thể bằng 0. Thu nhập có một vế `IN`, chi tiêu có một vế `OUT`, chuyển tiền có một vế mỗi chiều ở hai tài khoản khác nhau. Hai vế chuyển tiền dùng cùng số tiền của header. Thu và chi phải tham chiếu danh mục đúng loại. Chuyển tiền có `category_id = NULL`.
 
-Số dư lấy từ `opening_balance + SUM(IN) − SUM(OUT)`, không có cột `current_balance`. Tổng ledger `IN` và `OUT` phản ánh mọi biến động của một tài khoản, gồm cả các vế chuyển tiền. Báo cáo thu chi thực tế sẽ phân loại theo `transactions.type`.
+Số dư lấy từ số dư mở sổ cộng các vế `IN` và trừ các vế `OUT` theo thứ tự thời gian, không có cột `current_balance`. Tổng ledger gồm cả transfer và adjustment. Báo cáo chu kỳ chỉ cộng `INCOME` hoặc `EXPENSE`; opening, `TRANSFER` và `ADJUSTMENT` không thuộc thu/chi. Adjustment dùng một vế, category trống và lý do trong note. Các phép cộng trừ tiền dùng `Long` có kiểm tra giới hạn trong Kotlin.
 
 `Instant` lưu dưới dạng Unix milliseconds UTC. Chu kỳ theo `Asia/Ho_Chi_Minh` từ 00:00 ngày 10 đến 00:00 ngày 10 tháng kế tiếp. DAO lọc `occurred_at >= start` và `occurred_at < end`. Ứng dụng dùng múi giờ này để xác định ngày tài chính mà không đổi cài đặt thiết bị.
+
+Thứ tự ledger là `(occurred_at, created_at, id)`. Trong cùng một mili giây `occurred_at`, Engine đặt `created_at` của giao dịch mới ít nhất sau dấu thời gian ghi sổ gần nhất 1 ms. Cách này giữ thứ tự tiếp nhận khi đồng hồ có cùng giá trị và dùng UUID làm tiêu chí cuối cho các bản ghi cũ trùng cả hai mốc. Các truy vấn dữ liệu cũ giữ nguyên timestamp đã lưu.
 
 ## Khóa ngoại và indexes
 
@@ -36,7 +40,7 @@ Các khóa ngoại dùng `NO ACTION` khi cập nhật ID.
 | `transactions` | `(category_id)`, `(occurred_at, id)`, unique `(source, external_reference)` | Khóa ngoại, truy vấn theo khoảng, chống trùng khi có mã tham chiếu |
 | `ledger_entries` | `(account_id)`, unique `(transaction_id, account_id)`, unique `(transaction_id, direction)` | Lịch sử tài khoản, khóa ngoại theo giao dịch và giới hạn tối đa một vế cho mỗi tài khoản và chiều |
 
-SQLite cho phép nhiều `NULL` trong unique index. Hai giao dịch thủ công cùng số tiền và cùng thời điểm vẫn được ghi riêng nếu có UUID khác nhau. Phase 3.2 sẽ định nghĩa cách lấy hoặc tái sử dụng khóa chống trùng khi xử lý retry.
+SQLite cho phép nhiều `NULL` trong unique index. Hai giao dịch thủ công cùng số tiền và cùng thời điểm vẫn được ghi riêng nếu có UUID khác nhau. Với cùng UUID, Engine đọc header và các vế để trả về kết quả trước đó nếu cùng nội dung hoặc báo conflict nếu nội dung khác. Unique index theo nguồn tiếp tục dành cho mã tham chiếu ngoài.
 
 ## Khởi tạo và truy cập
 
@@ -44,11 +48,22 @@ SQLite cho phép nhiều `NULL` trong unique index. Hai giao dịch thủ công 
 - Danh mục chi tiêu gồm Ăn uống, Cà phê, Di chuyển, Mua sắm, Hóa đơn, Giải trí, Sức khỏe, Giáo dục, Gia đình và Khác.
 - Danh mục thu nhập gồm Lương, Thưởng, Thu nhập phụ, Lãi tiết kiệm và Khác.
 - Seed chỉ thêm các UUID mặc định còn thiếu trong một Room transaction. Dữ liệu hiện có, kể cả bản ghi đã đổi tên hoặc vô hiệu hóa, được giữ nguyên. Database mới có bảng giao dịch và bảng ledger rỗng.
-- `AccountDao` đọc tài khoản, số dư và ghi metadata. `CategoryDao` đọc danh mục theo loại và ghi metadata. `TransactionDao` đọc giao dịch theo ID, mã tham chiếu, tài khoản và khoảng thời gian. `LedgerEntryDao` đọc theo ID, giao dịch và tính tổng `IN`/`OUT` theo tài khoản. Danh sách, số dư và lịch sử dùng `Flow`.
-- `LocalFinanceRepository` cung cấp đường đọc cho các phase sau. `insertTransactionWithEntries` kiểm tra cấu trúc vế và lưu header cùng các vế trong một `withTransaction`. Đây là hàm nội bộ để Financial Engine sử dụng sau khi bổ sung validation số dư. DAO thấp hơn chỉ dành cho tầng lưu trữ.
+- `AccountDao` đọc tài khoản và ghi metadata. `CategoryDao` đọc danh mục theo loại và ghi metadata. `TransactionDao` đọc giao dịch theo ID, mã tham chiếu, tài khoản và khoảng thời gian. `LedgerEntryDao` đọc theo ID, giao dịch, dòng thời gian và tính tổng `IN`/`OUT` theo tài khoản.
+- `FinancialRepository` truy cập Room cho `FinancialEngine`. `insertTransactionWithEntries` kiểm tra cấu trúc vế và ghi cả header và các vế. Engine bao bọc kiểm tra operation ID, số dư và việc ghi bằng cùng Room transaction. Engine phát `Flow` số dư khi Room phát hiện thay đổi ở tài khoản, giao dịch hoặc ledger.
+- `AccountRepository` chỉ truy cập metadata và trạng thái account setup. `AccountManagementUseCase` phối hợp repository với `FinancialEngine`; UI không truy cập DAO. Thiết lập bốn opening balance và cờ hoàn tất, kiểm tra/sửa opening balance, và kiểm tra/lưu trữ tài khoản đều atomic.
+- `TransactionRepository` chỉ phục vụ các Flow đọc đã join và lọc ở database, giới hạn 250 dòng mới nhất. `TransactionManagementUseCase` phối hợp các Flow với `FinancialEngine`; mọi create/edit/delete/adjustment đều đi qua Engine.
+- Edit giữ `id`, `created_at`, source và external reference; thay header/ledger trong một Room transaction và dùng `updated_at` để từ chối stale update. Delete xác thực lịch sử, ghi tombstone payload rồi xóa header; foreign-key cascade xóa ledger. Retry create cùng payload trả receipt cũ nhưng không phục hồi giao dịch, payload khác trả conflict.
+- `sort_order` giữ thứ tự qua lần mở app. `is_active = 0` là soft-delete; lịch sử và ID không đổi. Tài khoản lưu trữ có thể được khôi phục.
 
 ## Migration và dữ liệu thiết bị
 
-Room xuất [schema v1](../app/schemas/com.mymoney.app.data.local.database.MyMoneyDatabase/1.json). Khai báo migration mới tại `DatabaseMigrations` và commit JSON của từng phiên bản. `V1DatabaseGuards` cài các SQLite trigger khi tạo database. JSON của Room chứa cấu trúc bảng, khóa và index, còn trigger được định nghĩa bằng mã. Migration thay đổi các bảng liên quan phải cập nhật các trigger và kiểm thử chúng trên database đã migrate.
+Room xuất [schema v1](../app/schemas/com.mymoney.app.data.local.database.MyMoneyDatabase/1.json), [schema v2](../app/schemas/com.mymoney.app.data.local.database.MyMoneyDatabase/2.json) và [schema v3](../app/schemas/com.mymoney.app.data.local.database.MyMoneyDatabase/3.json). Migration 1→2 thêm `accounts.description` và `app_state`. Migration 2→3 chỉ thêm `operation_tombstones` và cài lại trigger để nhận `ADJUSTMENT`; không dựng lại hay xóa bảng tài chính. Đường 1→2→3 được đăng ký rõ ràng và không destructive.
 
 Database yêu cầu migration rõ ràng khi đổi version và Room cấm truy cập đồng bộ trên main thread. Android backup được tắt và quy tắc trích xuất loại trừ toàn bộ domain `database` khỏi cloud backup và device transfer. Log khởi tạo chỉ ghi thông báo lỗi chung. Instrumentation dùng Room in-memory hoặc file test riêng và thay Application để bỏ qua khởi tạo database sản xuất.
+# Phase 3.5
+
+Chuyển tiền nội bộ không phí tái sử dụng schema v3: một header `TRANSFER` và hai `ledger_entries` trái chiều. Không có migration hay thay đổi schema. `operation_tombstones` giữ ID sau khi xóa. Phí chuyển tiền được hoãn đến khi có mô hình liên kết transaction phí và migration an toàn.
+
+# Phase 3.6
+
+Tích hợp Home và Statistics chỉ thay đổi lớp đọc và UI; Room schema vẫn là v3, không cần migration. `FinancialEngine.observeOverview` tạo snapshot trong một Room transaction từ accounts, transactions, ledger entries và categories. Invalidation theo dõi cả bốn bảng để các màn hình tự cập nhật sau mutation. Không thêm cột số dư lưu sẵn, không seed giao dịch mẫu và không thay đổi database hiện có.

@@ -12,6 +12,7 @@ import java.util.UUID
 internal data class AccountEntity(
   @PrimaryKey val id: String = UUID.randomUUID().toString(),
   val name: String,
+  val description: String? = null,
   val type: AccountType,
   @ColumnInfo(name = "opening_balance") val openingBalance: Long,
   @ColumnInfo(name = "opening_at") val openingAt: Instant,

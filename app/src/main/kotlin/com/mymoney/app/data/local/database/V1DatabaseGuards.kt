@@ -13,6 +13,10 @@ internal object V1DatabaseGuards : RoomDatabase.Callback() {
   fun install(db: SupportSQLiteDatabase) {
     for (event in listOf("INSERT", "UPDATE")) {
       val suffix = event.lowercase(java.util.Locale.ROOT)
+      db.execSQL("DROP TRIGGER IF EXISTS v1_accounts_$suffix")
+      db.execSQL("DROP TRIGGER IF EXISTS v1_categories_$suffix")
+      db.execSQL("DROP TRIGGER IF EXISTS v1_transactions_$suffix")
+      db.execSQL("DROP TRIGGER IF EXISTS v1_ledger_$suffix")
       db.execSQL(
         """
         CREATE TRIGGER v1_accounts_$suffix BEFORE $event ON accounts
@@ -33,10 +37,10 @@ internal object V1DatabaseGuards : RoomDatabase.Callback() {
         """
         CREATE TRIGGER v1_transactions_$suffix BEFORE $event ON transactions
         WHEN typeof(NEW.amount) != 'integer' OR NEW.amount <= 0
-          OR NEW.type NOT IN ('INCOME', 'EXPENSE', 'TRANSFER')
+          OR NEW.type NOT IN ('INCOME', 'EXPENSE', 'TRANSFER', 'ADJUSTMENT')
           OR NEW.source NOT IN ('MANUAL', 'BANK_NOTIFICATION')
-          OR (NEW.type = 'TRANSFER' AND NEW.category_id IS NOT NULL)
-          OR (NEW.type != 'TRANSFER' AND NEW.category_id IS NULL)
+          OR (NEW.type IN ('TRANSFER', 'ADJUSTMENT') AND NEW.category_id IS NOT NULL)
+          OR (NEW.type IN ('INCOME', 'EXPENSE') AND NEW.category_id IS NULL)
           OR EXISTS (SELECT 1 FROM categories WHERE id = NEW.category_id AND type != NEW.type)
         BEGIN SELECT RAISE(ABORT, 'Invalid transaction'); END
         """.trimIndent(),
@@ -55,6 +59,7 @@ internal object V1DatabaseGuards : RoomDatabase.Callback() {
         """.trimIndent(),
       )
     }
+    db.execSQL("DROP TRIGGER IF EXISTS v1_header_financial_fields")
     db.execSQL(
       """
       CREATE TRIGGER v1_header_financial_fields BEFORE UPDATE OF amount, type ON transactions

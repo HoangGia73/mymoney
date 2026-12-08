@@ -6,7 +6,7 @@ import com.mymoney.app.data.local.entity.TransactionEntity
 import com.mymoney.app.domain.model.LedgerDirection
 import com.mymoney.app.model.TransactionType
 
-// Storage primitive for the future Financial Engine. Balance and historical checks belong in its write transaction.
+// Storage primitive used inside the Financial Engine's validation and write transaction.
 internal suspend fun MyMoneyDatabase.insertTransactionWithEntries(
   header: TransactionEntity,
   entries: List<LedgerEntryEntity>,
@@ -20,6 +20,7 @@ internal suspend fun MyMoneyDatabase.insertTransactionWithEntries(
       TransactionType.TRANSFER -> entries.size == 2 &&
         entries[0].direction != entries[1].direction &&
         entries[0].accountId != entries[1].accountId
+      TransactionType.ADJUSTMENT -> entries.size == 1
     },
   )
 

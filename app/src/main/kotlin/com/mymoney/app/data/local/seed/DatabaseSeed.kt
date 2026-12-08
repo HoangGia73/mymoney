@@ -3,6 +3,7 @@ package com.mymoney.app.data.local.seed
 import androidx.room.withTransaction
 import com.mymoney.app.data.local.database.MyMoneyDatabase
 import com.mymoney.app.data.local.entity.AccountEntity
+import com.mymoney.app.data.local.entity.AppStateEntity
 import com.mymoney.app.data.local.entity.CategoryEntity
 import com.mymoney.app.domain.model.AccountType
 import com.mymoney.app.domain.model.CategoryType
@@ -13,6 +14,9 @@ internal object DatabaseSeed {
   suspend fun apply(database: MyMoneyDatabase, now: Instant = Instant.now()) {
     database.withTransaction {
       database.accounts().insertDefaults(accounts(now))
+      database.appState().insertIfMissing(
+        AppStateEntity(accountSetupComplete = database.transactions().countAll() > 0, updatedAt = now),
+      )
       database.categories().insertDefaults(
         categories(CategoryType.EXPENSE, expenses, now) + categories(CategoryType.INCOME, income, now),
       )
