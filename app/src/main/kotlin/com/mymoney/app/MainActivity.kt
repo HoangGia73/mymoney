@@ -1,6 +1,9 @@
 package com.mymoney.app
 
+import android.content.Intent
 import android.os.Bundle
+import com.mymoney.app.notification.PostingAlerts
+import com.mymoney.app.notification.transactionTarget
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +22,7 @@ import com.mymoney.app.domain.account.AccountManagementUseCase
 import com.mymoney.app.domain.finance.FinancialEngine
 import com.mymoney.app.domain.transaction.TransactionManagementUseCase
 import com.mymoney.app.domain.model.FinanceZone
+import com.mymoney.app.notification.CaptureController
 import com.mymoney.app.ui.account.AccountEditorViewModel
 import com.mymoney.app.ui.account.AccountSetupViewModel
 import com.mymoney.app.ui.account.WalletViewModel
@@ -36,23 +40,36 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 class MainActivity : ComponentActivity() {
+  private var requestedDetail by mutableStateOf<String?>(null)
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    intent.transactionTarget()?.let { requestedDetail = it }
+  }
+
   private val accountScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
+    if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
+      requestedDetail = intent.transactionTarget()
+    }
     enableEdgeToEdge()
     val appearance = getSharedPreferences("appearance", MODE_PRIVATE)
     val database = MyMoneyDatabase.getInstance(applicationContext)
     val financialEngine = FinancialEngine(FinancialRepository(database))
-    val accountUseCase = AccountManagementUseCase(AccountRepository(database), financialEngine)
+    val overviewViewModel = OverviewViewModel(financialEngine, accountScope)
+    val shared = overviewViewModel.current
+    val accountUseCase = AccountManagementUseCase(AccountRepository(database), financialEngine, sharedOverview = shared)
     val setupViewModel = AccountSetupViewModel(accountUseCase, accountScope)
     val walletViewModel = WalletViewModel(accountUseCase, accountScope)
     val editorViewModel = AccountEditorViewModel(accountUseCase)
-    val transactionUseCase = TransactionManagementUseCase(TransactionRepository(database), financialEngine)
-    val transactionEditorViewModel = TransactionEditorViewModel(transactionUseCase, accountScope)
-    val transactionHistoryViewModel = TransactionHistoryViewModel(transactionUseCase, accountScope)
-    val overviewViewModel = OverviewViewModel(financialEngine, accountScope)
+    val repository = TransactionRepository(database)
+    val transactionUseCase = TransactionManagementUseCase(repository, financialEngine, sharedOverview = shared)
+    val alerts = PostingAlerts(applicationContext, transactionUseCase, financialEngine)
+    val transactionEditorViewModel = TransactionEditorViewModel(transactionUseCase, accountScope, alerts.hook(repository))
+    val transactionHistoryViewModel = TransactionHistoryViewModel(transactionUseCase, accountScope, savedStateRegistry)
     setContent {
       var mode by remember {
         val stored = appearance.getString("theme", null)
@@ -72,6 +89,8 @@ class MainActivity : ComponentActivity() {
           today, mode, setupViewModel, walletViewModel, editorViewModel,
           transactionUseCase, transactionEditorViewModel, transactionHistoryViewModel, overviewViewModel,
           balancesVisible,
+          requestedDetail = requestedDetail,
+          onDetailOpened = { requestedDetail = null },
           onBalanceVisibilityChange = { visible ->
             balancesVisible = visible
             appearance.edit { putBoolean("balances_visible", visible) }
@@ -83,6 +102,11 @@ class MainActivity : ComponentActivity() {
         )
       }
     }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    CaptureController.get(applicationContext).refresh()
   }
 
   override fun onDestroy() {

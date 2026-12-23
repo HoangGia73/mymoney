@@ -7,9 +7,13 @@ import java.util.Locale
 
 val VietnameseLocale: Locale = Locale.forLanguageTag("vi-VN")
 
-fun Long.asVnd(): String = NumberFormat.getCurrencyInstance(VietnameseLocale).format(this)
+// NumberFormat is mutable. Never share an instance across UI and background threads.
+private val vndFormat = ThreadLocal.withInitial { NumberFormat.getCurrencyInstance(VietnameseLocale) }
+private val dateLabelFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy", VietnameseLocale)
 
-fun LocalDate.asDateLabel(): String = format(DateTimeFormatter.ofPattern("dd/MM/yyyy", VietnameseLocale))
+fun Long.asVnd(): String = checkNotNull(vndFormat.get()).format(this)
+
+fun LocalDate.asDateLabel(): String = format(dateLabelFormat)
 
 data class FinancialCycle(val start: LocalDate) {
   val end: LocalDate get() = start.plusMonths(1).minusDays(1)

@@ -34,6 +34,7 @@ import com.mymoney.app.model.VietnameseLocale
 import com.mymoney.app.model.asDateLabel
 import com.mymoney.app.ui.components.CardMotif
 import com.mymoney.app.ui.components.EmptyContent
+import com.mymoney.app.ui.components.AppAvatar
 import com.mymoney.app.ui.components.Glyph
 import com.mymoney.app.ui.components.IconBadge
 import com.mymoney.app.ui.components.MoneyAmount
@@ -63,7 +64,7 @@ internal fun HomeScreen(
   var showNotifications by remember { mutableStateOf(false) }
   ScreenColumn(modifier) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-      IconBadge(Glyph.BRAND, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
+      AppAvatar()
       Box(Modifier.weight(1f)) { ScreenHeading("My Money") }
       MoneyIconButton(Glyph.BELL, "Thông báo") { showNotifications = true }
     }

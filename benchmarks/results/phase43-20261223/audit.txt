@@ -1,0 +1,16 @@
+PASS byte-identical domain/finance and FinancialRepository vs alpha.9: 6 files
+8500fad6c72a9f4c17429b5e00fb9df6af73d8cc364aea8fc519492fe8bd7140 app\src\main\kotlin\com\mymoney\app\data\repository\FinancialRepository.kt
+bbe34ef764e1900c838b42cc4a43ebe0fa311aa4a7f209e99e80cc3e4e86afca app\src\main\kotlin\com\mymoney\app\domain\finance\BalanceCalculator.kt
+72d295680bf436cc73e0db41370ccf6f388aeb4e3a6519fcc46add8429a46d3c app\src\main\kotlin\com\mymoney\app\domain\finance\FinancialCycleCalculator.kt
+21058e8b5e5a3392709e7a91c67094054e75f2b5b5916c519c876e65d522475d app\src\main\kotlin\com\mymoney\app\domain\finance\FinancialEngine.kt
+eb1fcd3f930bf3d3577c1e430ee19d07009473af29625c47a5f09f6fcdd067cf app\src\main\kotlin\com\mymoney\app\domain\finance\FinancialOverview.kt
+3ef85cabd44afcd4ff26f92abcab2dd002db65e7ce6546c8fd03cbcc475cc04e app\src\main\kotlin\com\mymoney\app\domain\finance\FinancialResult.kt
+PASS Room schemas 1-3 unchanged; v4 retains every v3 entity definition
+PASS same single certificate and signature schemes v2/v3 for both alpha.9 variants and alpha.10
+SHA-256 c12b5547a17294c294cafc3f5ada07aa63b091d5a607f3c7b0c972c78cbdd2fb dist\phase421\MyMoney-0.3.0-alpha.9-13-release.apk
+SHA-256 d044a6f382925694ac8ca4c2ba1282495567c25cd2c40ecf3a4385922979ad7c dist\branding\MyMoney-0.3.0-alpha.9-13-icon-release.apk
+SHA-256 e996df4ca1212e32b12447263a931b86a7e2dbc2386681b8f97f555ae707eac8 dist\phase43\MyMoney-0.3.0-alpha.10-14-release.apk
+PASS no INTERNET or debuggable manifest flag
+PASS unsigned and signed payload match; no checked fixture markers or key/database files
+PASS AArch64 ELF64 load segments aligned >=16KiB: lib/arm64-v8a/libandroidx.graphics.path.so
+Prior XML evidence only: 49 JVM and 29 Android tests passed, not rerun.

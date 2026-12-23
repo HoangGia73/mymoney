@@ -31,12 +31,12 @@ internal class OverviewViewModel(engine: FinancialEngine, scope: CoroutineScope)
 
   @OptIn(ExperimentalCoroutinesApi::class)
   val current: StateFlow<FinancialResult<FinancialOverview>?> =
-    windows.flatMapLatest { engine.observeOverview(it.first()) }.stateIn(scope, SharingStarted.Eagerly, null)
+    windows.flatMapLatest { engine.overviewState(it.first()) }.stateIn(scope, SharingStarted.Eagerly, null)
 
   @OptIn(ExperimentalCoroutinesApi::class)
   val selected: StateFlow<FinancialResult<FinancialOverview>?> = combine(windows, selectedIndex) { items, index -> items[index] }
-    .flatMapLatest { engine.observeOverview(it) }
-    .stateIn(scope, SharingStarted.Eagerly, null)
+    .flatMapLatest { if (it == windows.value.first()) current else engine.overviewState(it) }
+    .stateIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), null)
 
   fun select(index: Int) {
     if (index in windows.value.indices) selectedIndex.value = index

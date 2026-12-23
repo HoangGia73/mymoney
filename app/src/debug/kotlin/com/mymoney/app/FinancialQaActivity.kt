@@ -38,6 +38,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 
 class FinancialQaActivity : ComponentActivity() {
+  private val qaFile by lazy {
+    if (intent.getBooleanExtra("phase383", false)) "phase383-interaction.db" else "phase37-ui-qa.db"
+  }
+  internal lateinit var qaDatabase: MyMoneyDatabase
+    private set
   private val accountScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,29 +50,31 @@ class FinancialQaActivity : ComponentActivity() {
 
     enableEdgeToEdge()
     val appearance = getSharedPreferences("phase37-qa-appearance", MODE_PRIVATE)
-    val database = MyMoneyDatabase.configure(androidx.room.Room.databaseBuilder(applicationContext, MyMoneyDatabase::class.java, "phase37-ui-qa.db")).build()
+    val database = MyMoneyDatabase.configure(androidx.room.Room.databaseBuilder(applicationContext, MyMoneyDatabase::class.java, qaFile)).build()
+    qaDatabase = database
     kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
       com.mymoney.app.data.local.seed.DatabaseSeed.apply(database, java.time.Instant.parse("2026-11-01T00:00:00Z"))
       if (database.appState().get() == null) error("Missing QA app state")
     }
     val financialEngine = FinancialEngine(FinancialRepository(database))
-    val accountUseCase = AccountManagementUseCase(AccountRepository(database), financialEngine)
+    val setup = AccountManagementUseCase(AccountRepository(database), financialEngine)
     kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
       val state = database.appState().get()
       if (state?.accountSetupComplete == false) {
         val amounts=listOf("salary","savings","spending","cash").associate { com.mymoney.app.data.local.seed.DatabaseSeed.accountId(it) to 1000000L }
-        check(accountUseCase.setupDefaultAccounts(amounts, LocalDate.of(2026,11,1)) is com.mymoney.app.domain.account.AccountResult.Success)
+        check(setup.setupDefaultAccounts(amounts, LocalDate.of(2026,11,1)) is com.mymoney.app.domain.account.AccountResult.Success)
       }
       if(intent.getBooleanExtra("failWrites",false)) database.openHelper.writableDatabase.execSQL("CREATE TRIGGER IF NOT EXISTS phase37_fail BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'QA failure'); END")
       else database.openHelper.writableDatabase.execSQL("DROP TRIGGER IF EXISTS phase37_fail")
     }
+    val overviewViewModel = OverviewViewModel(financialEngine, accountScope)
+    val accountUseCase = AccountManagementUseCase(AccountRepository(database), financialEngine, sharedOverview = overviewViewModel.current)
     val setupViewModel = AccountSetupViewModel(accountUseCase, accountScope)
     val walletViewModel = WalletViewModel(accountUseCase, accountScope)
     val editorViewModel = AccountEditorViewModel(accountUseCase)
-    val transactionUseCase = TransactionManagementUseCase(TransactionRepository(database), financialEngine)
+    val transactionUseCase = TransactionManagementUseCase(TransactionRepository(database), financialEngine, overviewViewModel.current)
     val transactionEditorViewModel = TransactionEditorViewModel(transactionUseCase, accountScope)
-    val transactionHistoryViewModel = TransactionHistoryViewModel(transactionUseCase, accountScope)
-    val overviewViewModel = OverviewViewModel(financialEngine, accountScope)
+    val transactionHistoryViewModel = TransactionHistoryViewModel(transactionUseCase, accountScope, savedStateRegistry)
     setContent {
       var mode by remember {
         val stored = appearance.getString("theme", null)
@@ -103,7 +110,7 @@ class FinancialQaActivity : ComponentActivity() {
   override fun onNewIntent(intent: android.content.Intent) {
     super.onNewIntent(intent)
     if (intent.getBooleanExtra("holdWrite", false)) accountScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-      val qa=MyMoneyDatabase.configure(androidx.room.Room.databaseBuilder(applicationContext,MyMoneyDatabase::class.java,"phase37-ui-qa.db")).build()
+      val qa=MyMoneyDatabase.configure(androidx.room.Room.databaseBuilder(applicationContext,MyMoneyDatabase::class.java,qaFile)).build()
       val release=java.io.File(filesDir,"phase37-release")
       release.delete()
       try { qa.withTransaction {
@@ -113,13 +120,14 @@ class FinancialQaActivity : ComponentActivity() {
       } } finally { qa.close() }
     }
     if (intent.getBooleanExtra("clearFailure", false)) kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-      val qa = MyMoneyDatabase.configure(androidx.room.Room.databaseBuilder(applicationContext, MyMoneyDatabase::class.java, "phase37-ui-qa.db")).build()
+      val qa = MyMoneyDatabase.configure(androidx.room.Room.databaseBuilder(applicationContext, MyMoneyDatabase::class.java, qaFile)).build()
       try { qa.openHelper.writableDatabase.execSQL("DROP TRIGGER IF EXISTS phase37_fail") } finally { qa.close() }
     }
   }
 
   override fun onDestroy() {
     accountScope.cancel()
+    if (::qaDatabase.isInitialized) qaDatabase.close()
     super.onDestroy()
   }
 }

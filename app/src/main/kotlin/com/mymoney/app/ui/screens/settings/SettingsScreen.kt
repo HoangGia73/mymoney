@@ -1,6 +1,12 @@
 package com.mymoney.app.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -23,6 +29,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mymoney.app.BuildConfig
+import com.mymoney.app.ui.account.AccountEditorViewModel
+import com.mymoney.app.ui.components.AppAvatar
 import com.mymoney.app.ui.components.Glyph
 import com.mymoney.app.ui.components.IconBadge
 import com.mymoney.app.ui.components.MoneyCard
@@ -35,11 +43,26 @@ import com.mymoney.app.ui.theme.Space
 import com.mymoney.app.ui.privacy.LocalBalancesVisible
 
 @Composable
-fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit, onBalanceVisibilityChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit,
+  onBalanceVisibilityChange: (Boolean) -> Unit, editor: AccountEditorViewModel, modifier: Modifier = Modifier) {
   val balancesVisible = LocalBalancesVisible.current
+  var showInbox by rememberSaveable { mutableStateOf(false) }
+  var panel by rememberSaveable { mutableStateOf("") }
+  if (panel.isNotEmpty()) {
+    val close = { panel = "" }
+    BackHandler(onBack = close)
+    if (panel == "capture") CaptureSettings(modifier, balancesVisible, close)
+    else AlertSettings(modifier, close)
+    return
+  }
+  if (showInbox) {
+    BackHandler { showInbox = false }
+    NotificationSettings(modifier, balancesVisible, editor) { showInbox = false }
+    return
+  }
   ScreenColumn(modifier) {
     Row(horizontalArrangement = Arrangement.spacedBy(Space.sm), verticalAlignment = Alignment.CenterVertically) {
-      IconBadge(Glyph.BRAND, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primaryContainer)
+      AppAvatar()
       ScreenHeading("Cài đặt", "My Money")
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
@@ -63,7 +86,15 @@ fun SettingsScreen(mode: ThemeMode, onThemeChange: (ThemeMode) -> Unit, onBalanc
       MoneyCard(Modifier.fillMaxWidth()) {
         SettingRow(Glyph.CALENDAR, "Chu kỳ tài chính", "Từ ngày 10 đến ngày 9 tháng sau")
         SettingRow(Glyph.RECEIPT, "Danh mục giao dịch", "Chỉnh sửa danh mục chưa khả dụng")
-        SettingRow(Glyph.BELL, "Tự động ghi nhận giao dịch", "Chưa triển khai")
+        Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { showInbox = true }) {
+          SettingRow(Glyph.BELL, "Tự động ghi nhận giao dịch", "Quyền truy cập và hộp thư ngân hàng  ›")
+        }
+        Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { panel = "capture" }) {
+          SettingRow(Glyph.RECEIPT, "Hứng thông báo ngân hàng", "Lịch sử thông báo gốc và chẩn đoán  ›")
+        }
+        Box(Modifier.fillMaxWidth().clickable(role = Role.Button) { panel = "alerts" }) {
+          SettingRow(Glyph.BELL, "Thông báo giao dịch", "Thông báo do My Money gửi sau khi lưu  ›")
+        }
       }
     }
     Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {

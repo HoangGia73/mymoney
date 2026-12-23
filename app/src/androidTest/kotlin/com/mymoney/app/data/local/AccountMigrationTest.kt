@@ -9,7 +9,12 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.mymoney.app.data.local.database.MyMoneyDatabase
+import com.mymoney.app.data.local.database.V1DatabaseGuards
+import com.mymoney.app.data.repository.FinancialRepository
+import com.mymoney.app.domain.finance.FinancialEngine
+import com.mymoney.app.domain.finance.FinancialResult
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,6 +60,7 @@ class AccountMigrationTest {
         assertEquals(1234L, account.openingBalance)
         assertNull(account.description)
         assertFalse(checkNotNull(migrated.appState().get()).accountSetupComplete)
+        assertTrue(migrated.bankMappings().all().isEmpty())
       } finally {
         migrated.close()
       }
@@ -88,12 +94,59 @@ class AccountMigrationTest {
         assertEquals(500L, checkNotNull(migrated.accounts().findById("preserved")).openingBalance)
         assertTrue(checkNotNull(migrated.appState().get()).accountSetupComplete)
         assertNull(migrated.tombstones().findById("missing"))
+        assertTrue(migrated.bankMappings().all().isEmpty())
       } finally {
         migrated.close()
       }
     } finally {
       context.deleteDatabase(databaseName)
     }
+  }
+
+  @Test fun migration3To4KeepsHistoryBalancesAndGuardsWithoutInferringLinks() = runBlocking {
+    val file = "mapping-migration-${UUID.randomUUID()}.db"
+    val id = UUID.randomUUID().toString()
+    val operation = UUID.randomUUID().toString()
+    val category = UUID.randomUUID().toString()
+    val deleted = UUID.randomUUID().toString()
+    val time = 1700000000000L
+    try {
+      createVersion(file, 3).use { helper ->
+        val db = helper.writableDatabase
+        V1DatabaseGuards.install(db)
+        db.execSQL("INSERT INTO app_state VALUES (1, 1, $time)")
+        db.execSQL("INSERT INTO accounts (id,name,type,opening_balance,opening_at,icon,color,is_active,sort_order,created_at,updated_at) " +
+          "VALUES ('$id','Techcombank','BANK',500,$time,'bank',1,1,0,$time,$time)")
+        db.execSQL("INSERT INTO categories (id,name,type,icon,color,is_active,sort_order,created_at,updated_at) " +
+          "VALUES ('$category','QA','INCOME','bank',1,1,0,$time,$time)")
+        db.execSQL("INSERT INTO transactions (id,type,amount,category_id,occurred_at,source,created_at,updated_at) " +
+          "VALUES ('$operation','INCOME',300,'$category',$time,'MANUAL',$time,$time)")
+        db.execSQL("INSERT INTO ledger_entries (id,transaction_id,account_id,direction,amount,created_at) " +
+          "VALUES ('${UUID.randomUUID()}','$operation','$id','IN',300,$time)")
+        db.execSQL("INSERT INTO operation_tombstones VALUES ('$deleted','INCOME',1,'$category',$time,NULL,'$id:IN',$time)")
+      }
+      repeat(2) {
+        val db = MyMoneyDatabase.configure(Room.databaseBuilder(context, MyMoneyDatabase::class.java, file)).build()
+        try {
+          assertTrue(db.bankMappings().all().isEmpty())
+          assertTrue(checkNotNull(db.appState().get()).accountSetupComplete)
+          assertEquals(500L, db.accounts().findById(id)?.openingBalance)
+          assertEquals(1, db.transactions().countAll())
+          assertEquals(1, db.ledger().countForAccount(id))
+          assertEquals(operation, db.ledger().observeForTransaction(operation).first().single().transactionId)
+          assertTrue(db.tombstones().findById(deleted) != null)
+          val engine = FinancialEngine(FinancialRepository(db))
+          assertEquals(FinancialResult.Success(800L), engine.getBalance(id))
+          val sql = db.openHelper.readableDatabase
+          assertEquals(5, sql.version)
+          sql.query("PRAGMA integrity_check").use { assertTrue(it.moveToFirst()); assertEquals("ok", it.getString(0)) }
+          sql.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
+          sql.query("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'v1_%'").use {
+            assertTrue(it.count >= 8)
+          }
+        } finally { db.close() }
+      }
+    } finally { context.deleteDatabase(file) }
   }
 
   private fun createVersionOne(databaseName: String): SupportSQLiteOpenHelper {

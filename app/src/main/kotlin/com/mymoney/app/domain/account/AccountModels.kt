@@ -12,6 +12,11 @@ internal sealed interface AccountResult<out T> {
 }
 
 internal enum class AccountError(val messageVi: String) {
+  INVALID_BANK_NUMBER("Nhập 6–20 chữ số, không được toàn số 0."),
+  DUPLICATE_BANK_NUMBER("Tài khoản ngân hàng này đã liên kết với ví khác."),
+  LINK_UNAVAILABLE("Chỉ liên kết với ví ngân hàng hoặc tích lũy đang hoạt động."),
+  LINK_CHANGED("Liên kết đã thay đổi. Vui lòng kiểm tra lại."),
+  LINK_KEY_ERROR("Không thể xác minh dữ liệu mã hóa. Hãy kiểm tra lại liên kết."),
   ACCOUNT_NOT_FOUND("Không tìm thấy tài khoản."),
   INVALID_NAME("Tên tài khoản không được để trống."),
   INVALID_OPENING_BALANCE("Số dư ban đầu không được âm."),
@@ -53,6 +58,7 @@ internal data class AccountDraft(
   val openingDate: LocalDate,
   val icon: String,
   val color: Int,
+  val linkChange: BankLinkChange? = null,
 )
 
 internal data class AccountHistoryItem(
@@ -65,12 +71,19 @@ internal data class AccountHistoryItem(
   val counterpartyName: String? = null,
 )
 
+internal data class HistoryCursor(val occurredAt: Instant, val createdAt: Instant, val id: String)
+
 internal data class AccountDetail(
   val account: ManagedAccount,
   val incomeInCycle: Long,
   val expenseInCycle: Long,
   val history: List<AccountHistoryItem>,
   val canEditFinancialFields: Boolean,
-)
+  val next: HistoryCursor? = null,
+  val pageStart: HistoryCursor? = null,
+  val bankLink: BankLink? = null,
+) {
+  val hasPrevious: Boolean get() = pageStart != null
+}
 
 internal data class WalletSnapshot(val accounts: List<ManagedAccount>, val totalAssets: Long)

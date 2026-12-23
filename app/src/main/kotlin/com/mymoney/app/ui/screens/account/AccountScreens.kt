@@ -1,6 +1,14 @@
 package com.mymoney.app.ui.screens.account
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.key
+import com.mymoney.app.domain.account.AccountHistoryItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.mymoney.app.ui.theme.moneyColors
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,6 +43,9 @@ import com.mymoney.app.data.local.seed.DatabaseSeed
 import com.mymoney.app.domain.account.AccountDetail
 import com.mymoney.app.domain.account.AccountDraft
 import com.mymoney.app.domain.account.AccountResult
+import com.mymoney.app.domain.account.BankLink
+import com.mymoney.app.domain.account.BankLinkChange
+import com.mymoney.app.ui.account.AccountEditorViewModel
 import com.mymoney.app.domain.account.ManagedAccount
 import com.mymoney.app.domain.model.AccountType
 import com.mymoney.app.domain.model.FinanceZone
@@ -160,8 +172,11 @@ internal fun AccountEditorScreen(
   error: String?,
   onBack: () -> Unit,
   onSave: (AccountDraft) -> Unit,
+  editor: AccountEditorViewModel,
   modifier: Modifier = Modifier,
+  bankLink: BankLink? = null,
 ) {
+  var linkChange by remember(initial?.id, bankLink?.revision) { mutableStateOf<BankLinkChange?>(null) }
   var name by rememberSaveable(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
   var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
   var typeName by rememberSaveable(initial?.id) { mutableStateOf((initial?.type ?: AccountType.BANK).name) }
@@ -184,6 +199,9 @@ internal fun AccountEditorScreen(
     OutlinedTextField(name, { name = it.take(80) }, label = { Text("Tên tài khoản") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(description, { description = it.take(160) }, label = { Text("Mô tả (không bắt buộc)") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
     SelectionField("Loại tài khoản", type.labelVi(), "Chọn loại", { if (canEditFinancialFields) dialog = "type" }, leadingIcon = Glyph.BANK)
+    if (type != AccountType.CASH) {
+      BankLinkFields(initial?.id, bankLink, linkChange, editor, editing = true) { linkChange = it }
+    }
     MoneyInput("Số dư ban đầu", amount, { if (canEditFinancialFields) amount = it }, if (amount.isNotEmpty() && parsedAmount == null) "Giá trị vượt giới hạn Long." else null, enabled = canEditFinancialFields)
     SelectionField("Ngày bắt đầu", date.asDateLabel(), "Chọn ngày", { if (canEditFinancialFields) dialog = "date" }, leadingIcon = Glyph.CALENDAR)
     Text("Biểu tượng", style = MaterialTheme.typography.titleMedium)
@@ -211,7 +229,11 @@ internal fun AccountEditorScreen(
     }
     if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
     Button(
-      onClick = { onSave(AccountDraft(name, description, type, parsedAmount ?: 0L, date, icon, colorValue)) },
+      onClick = {
+        if (type == AccountType.CASH && bankLink != null) dialog = "removeForCash"
+        else onSave(AccountDraft(name, description, type, parsedAmount ?: 0L, date, icon, colorValue,
+          linkChange.takeIf { type != AccountType.CASH }))
+      },
       enabled = valid && !saving,
       modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
       shape = MoneyShape.field,
@@ -219,6 +241,15 @@ internal fun AccountEditorScreen(
   }
   when (dialog) {
     "type" -> ChoiceDialog("Loại tài khoản", AccountType.entries, type, AccountType::labelVi, { typeName = it.name; dialog = null }, { dialog = null })
+    "removeForCash" -> AlertDialog(onDismissRequest = { dialog = null },
+      title = { Text("Gỡ liên kết khi đổi sang tiền mặt?") },
+      text = { Text("Ví tiền mặt không tiếp nhận giao dịch ngân hàng.") },
+      confirmButton = { TextButton({
+        dialog = null
+        onSave(AccountDraft(name, description, type, parsedAmount ?: 0L, date, icon, colorValue,
+          BankLinkChange(bankLink?.revision, null)))
+      }) { Text("Gỡ và lưu") } },
+      dismissButton = { TextButton({ dialog = null }) { Text("Quay lại") } })
     "date" -> TransactionDateDialog(date, today, { dateText = it.toString(); dialog = null }, { dialog = null })
   }
 }
@@ -231,40 +262,57 @@ internal fun AccountDetailScreen(
   onBack: () -> Unit,
   onEdit: () -> Unit,
   onArchive: () -> Unit,
+  onNext: (com.mymoney.app.domain.account.HistoryCursor) -> Unit,
+  onPrevious: () -> Unit,
+  editor: AccountEditorViewModel,
+  changeLink: (BankLinkChange) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val balancesVisible = LocalBalancesVisible.current
   var confirmArchive by rememberSaveable { mutableStateOf(false) }
-  ScreenColumn(modifier) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-      MoneyIconButton(Glyph.ARROW_LEFT, "Quay lại", onBack)
-      ScreenHeading("Chi tiết tài khoản")
-    }
-    when (state) {
-      null -> Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-      is AccountResult.Failure -> MoneyCard(Modifier.fillMaxWidth()) { EmptyContent(Glyph.WALLET, "Không thể tải tài khoản", state.error.messageVi) }
-      is AccountResult.Success -> {
-        val detail = state.value
-        AccountSummary(detail)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-          Button(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Chỉnh sửa") }
-          TextButton(onClick = { confirmArchive = true }, enabled = !busy) { Text("Lưu trữ") }
+  val detail = (state as? AccountResult.Success)?.value
+  Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    // A new cursor starts at the top. A refresh of the same page keeps its scroll position.
+    key(detail?.account?.id, detail?.pageStart) {
+      val scroll = rememberLazyListState()
+      LazyColumn(
+        Modifier.widthIn(max = 640.dp).fillMaxSize(),
+        state = scroll,
+        contentPadding = PaddingValues(horizontal = Space.page, vertical = Space.md),
+        verticalArrangement = Arrangement.spacedBy(Space.page),
+      ) {
+        item("heading", "heading") {
+          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            MoneyIconButton(Glyph.ARROW_LEFT, "Quay lại", onBack)
+            ScreenHeading("Chi tiết tài khoản")
+          }
         }
-        if (actionError != null) Text(actionError, color = MaterialTheme.colorScheme.error)
-        Text("Lịch sử giao dịch", style = MaterialTheme.typography.titleLarge)
-        if (detail.history.isEmpty()) {
-          MoneyCard(Modifier.fillMaxWidth()) { EmptyContent(Glyph.RECEIPT, "Chưa có giao dịch", "Lịch sử của tài khoản sẽ xuất hiện tại đây.") }
-        } else detail.history.forEach { item ->
-          MoneyCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
-              IconBadge(if (item.direction == LedgerDirection.IN) Glyph.DOWN_LEFT else Glyph.UP_RIGHT, MaterialTheme.colorScheme.primary)
-              Column(Modifier.weight(1f)) {
-                Text(if (item.type == TransactionType.TRANSFER) {
-                  (if (item.direction == LedgerDirection.IN) "Chuyển đến từ " else "Chuyển đi đến ") + (item.counterpartyName ?: "tài khoản khác")
-                } else item.note ?: item.type.label, style = MaterialTheme.typography.titleSmall)
-                Text(item.occurredAt.atZone(FinanceZone).toLocalDate().asDateLabel(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-              }
-              MoneyAmount(if (balancesVisible) (if (item.direction == LedgerDirection.IN) "+" else "−") + item.amount.asVnd() else "••••••••", MaterialTheme.typography.titleSmall)
+        if (state is AccountResult.Failure) {
+          item { MoneyCard(Modifier.fillMaxWidth()) { EmptyContent(Glyph.WALLET, "Không thể tải tài khoản", state.error.messageVi) } }
+        } else if (detail == null) {
+          item { Box(Modifier.fillMaxWidth().padding(Space.xl), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        } else {
+          item("summary", "summary") { AccountSummary(detail.account, detail.incomeInCycle, detail.expenseInCycle) }
+          item("actions", "actions") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+              Button(onClick = onEdit, modifier = Modifier.weight(1f)) { Text("Chỉnh sửa") }
+              TextButton(onClick = { confirmArchive = true }, enabled = !busy) { Text("Lưu trữ") }
+            }
+          }
+          if (actionError != null) item { Text(actionError, color = MaterialTheme.colorScheme.error) }
+          if (detail.account.type != AccountType.CASH) item("bankLink") {
+            BankLinkFields(detail.account.id, detail.bankLink, null, editor, editing = false, onEdit = onEdit) {
+              if (!busy && it != null) changeLink(it)
+            }
+          }
+          item("history", "heading") { Text("Lịch sử giao dịch", style = MaterialTheme.typography.titleLarge) }
+          if (detail.history.isEmpty()) {
+            item { MoneyCard(Modifier.fillMaxWidth()) { EmptyContent(Glyph.RECEIPT, "Chưa có giao dịch", "Lịch sử của tài khoản sẽ xuất hiện tại đây.") } }
+          }
+          items(detail.history, key = { "posting-${it.id}" }, contentType = { "posting" }) { AccountHistoryRow(it) }
+          if (detail.hasPrevious || detail.next != null) item("pages", "pages") {
+            Row {
+              if (detail.hasPrevious) TextButton(onClick = onPrevious) { Text("Trang trước") }
+              detail.next?.let { cursor -> TextButton(onClick = { onNext(cursor) }) { Text("Trang sau") } }
             }
           }
         }
@@ -281,9 +329,30 @@ internal fun AccountDetailScreen(
 }
 
 @Composable
-private fun AccountSummary(detail: AccountDetail) {
+private fun AccountHistoryRow(item: AccountHistoryItem) {
   val balancesVisible = LocalBalancesVisible.current
-  val account = detail.account
+  MoneyCard(Modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+      val tint = when {
+        item.type == TransactionType.TRANSFER -> MaterialTheme.colorScheme.onSurfaceVariant
+        item.direction == LedgerDirection.IN -> MaterialTheme.moneyColors.income
+        else -> MaterialTheme.moneyColors.expense
+      }
+      IconBadge(if (item.direction == LedgerDirection.IN) Glyph.DOWN_LEFT else Glyph.UP_RIGHT, tint)
+      Column(Modifier.weight(1f)) {
+        Text(if (item.type == TransactionType.TRANSFER) {
+          (if (item.direction == LedgerDirection.IN) "Chuyển đến từ " else "Chuyển đi đến ") + (item.counterpartyName ?: "tài khoản khác")
+        } else item.note ?: item.type.label, style = MaterialTheme.typography.titleSmall)
+        Text(item.occurredAt.atZone(FinanceZone).toLocalDate().asDateLabel(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+      }
+      MoneyAmount(if (balancesVisible) (if (item.direction == LedgerDirection.IN) "+" else "−") + item.amount.asVnd() else "••••••••", MaterialTheme.typography.titleSmall, color = tint)
+    }
+  }
+}
+
+@Composable
+private fun AccountSummary(account: ManagedAccount, income: Long, expense: Long) {
+  val balancesVisible = LocalBalancesVisible.current
   MoneyCard(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.surfaceVariant) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
       IconBadge(account.glyph(), MaterialTheme.colorScheme.primary)
@@ -295,8 +364,8 @@ private fun AccountSummary(detail: AccountDetail) {
     DetailLine("Số dư khả dụng", account.balance.privateVnd(balancesVisible))
     DetailLine("Số dư ban đầu", account.openingBalance.privateVnd(balancesVisible))
     DetailLine("Ngày bắt đầu", account.openingAt.atZone(FinanceZone).toLocalDate().asDateLabel())
-    DetailLine("Thu nhập kỳ hiện tại", detail.incomeInCycle.privateVnd(balancesVisible))
-    DetailLine("Chi tiêu kỳ hiện tại", detail.expenseInCycle.privateVnd(balancesVisible))
+    DetailLine("Thu nhập kỳ hiện tại", income.privateVnd(balancesVisible))
+    DetailLine("Chi tiêu kỳ hiện tại", expense.privateVnd(balancesVisible))
   }
 }
 

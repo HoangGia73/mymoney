@@ -19,6 +19,7 @@ import java.time.Instant
 
 /** Room adapter for the engine. Only the engine calls the financial write in production. */
 internal class FinancialRepository(private val database: MyMoneyDatabase) {
+  fun requireTransaction() = check(database.inTransaction())
   fun observeAccounts() = database.accounts().observeAll()
   fun observeCategories(type: CategoryType) = database.categories().observeByType(type)
   fun observeAccountHistory(accountId: String) = database.transactions().observeForAccount(accountId)
@@ -31,6 +32,7 @@ internal class FinancialRepository(private val database: MyMoneyDatabase) {
   suspend fun account(id: String) = database.accounts().findById(id)
   suspend fun category(id: String) = database.categories().findById(id)
   suspend fun transaction(id: String) = database.transactions().findById(id)
+  suspend fun bankOperation(id: String) = database.imports().get(id)?.transactionId == id
   suspend fun tombstone(id: String) = database.tombstones().findById(id)
   suspend fun entries(transactionId: String) = database.ledger().listForTransaction(transactionId)
   suspend fun timeline() = database.ledger().listTimeline()
@@ -39,6 +41,16 @@ internal class FinancialRepository(private val database: MyMoneyDatabase) {
   suspend fun transactions(window: FinancialWindow) =
     database.transactions().listInRange(window.startInclusive, window.endExclusive)
   suspend fun transactions() = database.transactions().listAllChronological()
+  suspend fun recent() = database.transactions().recent()
+  suspend fun categoryIds() = database.transactions().categoryIds()
+  suspend fun proposed(excluded: String) = database.transactions().proposed(excluded)
+
+  // SQL narrows the candidates. Keep the exact half-open Instant comparison even for sub-ms bounds.
+  suspend fun reporting(window: FinancialWindow) = database.transactions().reporting(
+    window.startInclusive.storageBound(), window.endExclusive.storageBound(),
+  ).asSequence().filter { it.occurredAt in window }
+
+  private fun Instant.storageBound() = coerceIn(Instant.ofEpochMilli(Long.MIN_VALUE), Instant.ofEpochMilli(Long.MAX_VALUE)).toEpochMilli()
 
   suspend fun validateStorage() {
     requireFinancial(!database.accounts().hasInvalidOpeningBalance(), FinancialError.DATA_INTEGRITY_ERROR)

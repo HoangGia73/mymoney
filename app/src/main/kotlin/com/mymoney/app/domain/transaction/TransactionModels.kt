@@ -47,7 +47,7 @@ internal data class TransactionItem(
   val updatedAt: Instant,
 ) {
   val editable: Boolean
-    get() = source == TransactionSource.MANUAL &&
+    get() = (source == TransactionSource.MANUAL || externalReference?.startsWith("bank-v1:") == true) &&
       (type == TransactionType.INCOME || type == TransactionType.EXPENSE || type == TransactionType.TRANSFER)
 }
 

@@ -1,6 +1,7 @@
 package com.mymoney.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mymoney.app.R
 import com.mymoney.app.ui.theme.MoneyShape
 import com.mymoney.app.ui.theme.Space
 
@@ -140,6 +143,15 @@ fun MoneyIconButton(glyph: Glyph, label: String, onClick: () -> Unit) {
   ) {
     MoneyIcon(glyph, tint = colors.onSurface, size = 20.dp, description = label)
   }
+}
+
+@Composable
+internal fun AppAvatar() {
+  Image(
+    painter = painterResource(R.drawable.my_money_avatar),
+    contentDescription = null,
+    modifier = Modifier.size(44.dp),
+  )
 }
 
 @Composable

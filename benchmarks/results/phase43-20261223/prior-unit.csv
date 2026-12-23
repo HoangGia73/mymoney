@@ -1,0 +1,10 @@
+suite,tests,failures,errors,skipped
+com.mymoney.app.domain.finance.BalanceCalculatorTest,5,0,0,0
+com.mymoney.app.domain.finance.FinancialCycleCalculatorTest,3,0,0,0
+com.mymoney.app.domain.model.FinancialWindowTest,2,0,0,0
+com.mymoney.app.domain.transaction.ProjectedBalanceTest,4,0,0,0
+com.mymoney.app.domain.transaction.TransactionModelsTest,1,0,0,0
+com.mymoney.app.FinanceTest,13,0,0,0
+com.mymoney.app.notification.AccountMappingTest,2,0,0,0
+com.mymoney.app.notification.BankParserTest,12,0,0,0
+com.mymoney.app.notification.NotificationPolicyTest,7,0,0,0

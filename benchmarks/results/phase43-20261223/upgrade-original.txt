@@ -1,0 +1,12 @@
+{'firstInstallTime': '2026-12-17 15:09:32', 'lastUpdateTime': '2026-12-23 14:07:58', 'versionCode': '13 minSdk=26 targetSdk=37', 'versionName': '0.3.0-alpha.9', 'pkgFlags': '[ HAS_CODE ALLOW_CLEAR_USER_DATA ]'} base.apk c12b5547a17294c294cafc3f5ada07aa63b091d5a607f3c7b0c972c78cbdd2fb
+Home amounts: 9 wallet amounts: 5 history empty: False
+Inspected four wallet summaries, openings, dates, cycle totals, histories and mapping visibility
+Updating in place via adb install -r
+{'firstInstallTime': '2026-12-17 15:09:32', 'lastUpdateTime': '2026-12-23 14:08:46', 'versionCode': '14 minSdk=26 targetSdk=37', 'versionName': '0.3.0-alpha.10', 'pkgFlags': '[ HAS_CODE ALLOW_CLEAR_USER_DATA ]'} base.apk e996df4ca1212e32b12447263a931b86a7e2dbc2386681b8f97f555ae707eac8
+Home amounts: 9 wallet amounts: 5 history empty: False
+Inspected four wallet summaries, openings, dates, cycle totals, histories and mapping visibility
+PASS Home
+PASS History
+PASS Wallet list
+PASS Wallet details
+PASS signed Release 13 -> 14, firstInstallTime unchanged, no uninstall or data clear

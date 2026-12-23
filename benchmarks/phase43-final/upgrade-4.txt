@@ -1,0 +1,25 @@
+{'firstInstallTime': '2026-12-17 15:09:32', 'lastUpdateTime': '2026-12-23 14:38:52', 'versionCode': '14 minSdk=26 targetSdk=37', 'versionName': '0.3.0-alpha.10', 'pkgFlags': '[ HAS_CODE ALLOW_CLEAR_USER_DATA ]'} base.apk e996df4ca1212e32b12447263a931b86a7e2dbc2386681b8f97f555ae707eac8
+{'firstInstallTime': '2026-12-17 15:09:32', 'lastUpdateTime': '2026-12-23 14:38:52', 'versionCode': '14 minSdk=26 targetSdk=37', 'versionName': '0.3.0-alpha.10', 'pkgFlags': '[ HAS_CODE ALLOW_CLEAR_USER_DATA ]'} e996df4ca1212e32b12447263a931b86a7e2dbc2386681b8f97f555ae707eac8
+Verified installed instrumentation SHA-256 54D1B6E90B3A2884D354E2D669E85E96AA97F8382D81A583C2031712090DCB9E
+INSTRUMENTATION_STATUS: qa_checks=balances,assets,cycle,history,integrity,foreign_keys PASS
+INSTRUMENTATION_STATUS: qa_snapshot=accounts=5:8105552aeca02a1d56fda02df71589725d3d76818d870262f1ad12ac8f1bf875|app_state=1:a088b15a35533f39053779f068bfcba261c755e1116d047596aeb6e2e9c75e0e|categories=15:27f20fe7ca272f0354cdc2545e55453a607997bdc55d5cfb6bb7c32e2d21368f|transactions=4:fd833db40ca705874c9be9ab896121ccbf0a3049918b2eac42cfe3b843d1f030|ledger_entries=5:6874a1fc6f27d3aa24a6c20bf19ba904414550686b2bcb49d9eb8d152f214797|operation_tombstones=1:b745cc13dd93d314e40d31c0a90581cc4ca3193898425e8410221267886a0f88|objects=68e2862366e51adde071ffc8aa39002eff62f6db4141b1fa28b759c1acb01612|history=346ca168aeebeebd5c74623951d2fc8e777f54f893a836e4e68ece5f41ae312e|mapping=c1e3fdaa08fcd46d1cfae28e39a91022383ec1ab0becdb7eab16037d9ae4496c
+INSTRUMENTATION_STATUS: qa_version=4
+OK (1 test)
+Home amounts: 9 wallet amounts: 5 history empty: False
+Inspected four wallet summaries, openings, dates, cycle totals, histories and mapping visibility
+Updating in place via adb install -r
+{'firstInstallTime': '2026-12-17 15:09:32', 'lastUpdateTime': '2026-12-23 14:40:49', 'versionCode': '15 minSdk=26 targetSdk=37', 'versionName': '0.3.0-alpha.11', 'pkgFlags': '[ HAS_CODE ALLOW_CLEAR_USER_DATA ]'} base.apk be01a993b5af8f92286200cd8d129825c45263358a5db090b71ef02e04655754
+INSTRUMENTATION_STATUS: qa_checks=balances,assets,cycle,history,integrity,foreign_keys PASS
+INSTRUMENTATION_STATUS: qa_snapshot=accounts=5:8105552aeca02a1d56fda02df71589725d3d76818d870262f1ad12ac8f1bf875|app_state=1:a088b15a35533f39053779f068bfcba261c755e1116d047596aeb6e2e9c75e0e|categories=15:27f20fe7ca272f0354cdc2545e55453a607997bdc55d5cfb6bb7c32e2d21368f|transactions=4:fd833db40ca705874c9be9ab896121ccbf0a3049918b2eac42cfe3b843d1f030|ledger_entries=5:6874a1fc6f27d3aa24a6c20bf19ba904414550686b2bcb49d9eb8d152f214797|operation_tombstones=1:b745cc13dd93d314e40d31c0a90581cc4ca3193898425e8410221267886a0f88|objects=68e2862366e51adde071ffc8aa39002eff62f6db4141b1fa28b759c1acb01612|history=346ca168aeebeebd5c74623951d2fc8e777f54f893a836e4e68ece5f41ae312e|mapping=c1e3fdaa08fcd46d1cfae28e39a91022383ec1ab0becdb7eab16037d9ae4496c
+INSTRUMENTATION_STATUS: qa_version=5
+OK (1 test)
+PASS all six QA tables, schema objects, ordered history, balances, integrity and mapping check
+Home amounts: 9 wallet amounts: 5 history empty: False
+Inspected four wallet summaries, openings, dates, cycle totals, histories and mapping visibility
+PASS Home
+PASS History
+PASS Wallet list
+PASS Wallet details
+PASS release pending count, empty queue and empty import history
+No app crash or ANR in current events buffer
+PASS signed Release 14 -> 15, firstInstallTime unchanged, no uninstall or data clear

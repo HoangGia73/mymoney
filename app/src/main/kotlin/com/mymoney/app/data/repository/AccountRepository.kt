@@ -13,10 +13,18 @@ import kotlinx.coroutines.CancellationException
 
 /** Room access for account metadata. Financial values remain owned by FinancialEngine. */
 internal class AccountRepository(private val database: MyMoneyDatabase) {
+  val mappings = BankMappingStore(database.bankMappings())
+  suspend fun allAccounts() = database.accounts().listAll()
+  fun bankChanges() = database.invalidationTracker.createFlow("accounts", "bank_account_mappings", "app_state")
   fun observeActive() = database.accounts().observeActive()
   fun observeArchived() = database.accounts().observeArchived()
   fun observeAccount(id: String) = database.accounts().observeById(id)
-  fun observeHistory(id: String) = database.transactions().observeRecordsForAccount(id)
+  fun changes() = database.invalidationTracker.createFlow("accounts", "transactions", "ledger_entries", "categories", "bank_account_mappings")
+  suspend fun page(id: String, cursor: com.mymoney.app.domain.account.HistoryCursor?, limit: Int) =
+    database.transactions().accountPage(id, limit, cursor?.occurredAt?.toEpochMilli() ?: Long.MAX_VALUE,
+      cursor?.createdAt?.toEpochMilli() ?: Long.MAX_VALUE, cursor?.id)
+  suspend fun amounts(id: String, window: com.mymoney.app.domain.model.FinancialWindow) =
+    database.transactions().accountAmounts(id, window.startInclusive, window.endExclusive)
   fun observeAppState() = database.appState().observe()
 
   suspend fun account(id: String) = database.accounts().findById(id)

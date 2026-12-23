@@ -1,6 +1,14 @@
 # My Money
 
-My Money `0.3.0-alpha.7` (`versionCode 11`) là ứng dụng Android Native quản lý tài chính cá nhân, hoạt động offline. Phase 3.6 kết nối Trang chủ, Ví tiền và Thống kê với Room và Financial Engine; mọi số liệu tài chính ở production lấy từ dữ liệu thật.
+My Money `0.3.0-alpha.11` (`versionCode 15`) là ứng dụng Android Native quản lý tài chính cá nhân, hoạt động offline. Trang chủ, Ví tiền và Thống kê lấy dữ liệu từ Room và Financial Engine.
+
+**[Phase 4.3](docs/PHASE4_IMPLEMENTATION_PLAN.md#phase43)** cho phép duyệt từng giao dịch tại **Cài đặt → Tự động ghi nhận giao dịch → Giao dịch chờ xác nhận**. Xem [biên bản](docs/PHASE43_ACCEPTANCE_REPORT.md) và [checklist](docs/PHASE43_REAL_DEVICE_CHECKLIST.md). Financial Core 3.8.5 vẫn ở mức CONDITIONAL GO cho sử dụng cá nhân. ANR 384-01 vẫn mở và được theo dõi.
+
+Trong **Ví tiền**, chọn ví ngân hàng hoặc tích lũy, vào **Chỉnh sửa** và chọn **Liên kết tài khoản ngân hàng**. Chọn Techcombank hoặc Vietcombank, nhập số đầy đủ, đặt công tắc tiếp nhận, xác nhận rồi lưu ví. Có thể bỏ qua nhóm này để dùng thủ công. Màn hình chi tiết cho phép xem số, tắt thu nhận hoặc hủy liên kết.
+
+Trong **Cài đặt → Tự động ghi nhận giao dịch**, bật quyền đọc và thu nhận chung nếu muốn nhận thông báo. Ở mỗi tin chưa khớp, chọn **Liên kết với ví** để lưu cấu hình hoặc **Chọn ví cho giao dịch này** khi có ví phù hợp. Bốn số cuối chỉ giúp nhận biết khi hiển thị. Tin cũ chưa lưu số mã hóa cần nhập lại đủ số để xác minh khi liên kết.
+
+[Roadmap](docs/ROADMAP.md) · [Nghiệm thu 3.8.5](docs/PHASE385_ACCEPTANCE_REPORT.md) · [Financial Core](docs/FINANCIAL_CORE_BASELINE.md) · [Vấn đề còn mở](docs/KNOWN_ISSUES.md) · [Kế hoạch Phase 4](docs/PHASE4_IMPLEMENTATION_PLAN.md)
 
 ## Công nghệ
 
@@ -81,14 +89,14 @@ Màu sắc, kiểu chữ, khoảng cách và bán kính được định nghĩa 
 
 ## Nền tảng dữ liệu
 
-`mymoney.db` schema v3 khởi tạo bốn tài khoản số dư đầu 0 VND, trạng thái account setup và 15 danh mục tiếng Việt. Migration 2→3 thêm tombstone operation để retry một create đã xóa không thể tạo lại giao dịch; đường 1→2→3 giữ nguyên dữ liệu. Số dư được tính từ số dư mở sổ và các vế ledger. Ứng dụng lưu tiền bằng `Long`, timestamp bằng UTC, và xác định chu kỳ ngày 10 đến ngày 9 tháng sau theo `Asia/Ho_Chi_Minh`.
+`mymoney.db` schema v5 khởi tạo bốn tài khoản số dư đầu 0 VND, trạng thái account setup và 15 danh mục tiếng Việt. Migration 2→3 thêm tombstone để tránh tạo lại giao dịch đã xóa khi thử lại. Migration 3→4 thêm bảng liên kết ngân hàng riêng, mặc định mọi ví cũ chưa liên kết. Migration 4→5 thêm hàng chờ và lịch sử xử lý độc lập với hộp thư. Số dư được tính từ số dư mở sổ và các vế ledger. Ứng dụng lưu tiền bằng `Long`, timestamp bằng UTC, và xác định chu kỳ ngày 10 đến ngày 9 tháng sau theo `Asia/Ho_Chi_Minh`.
 
 `FinancialEngine` xử lý thu nhập, chi tiêu, chuyển tiền, sửa/xóa thu chi và điều chỉnh số dư. Mỗi lần ghi kiểm tra UUID thao tác, tài khoản, danh mục, thời điểm, overflow và toàn bộ số dư lịch sử trong cùng Room transaction với header và ledger. Sửa dùng `updated_at` để chặn stale update; xóa lưu tombstone trước khi cascade ledger; adjustment có loại riêng và không tính vào thu/chi.
 
 - [Schema, DAO, indexes, khóa ngoại và migration](docs/DATABASE_SCHEMA.md)
 - [Quy tắc FIN-001–FIN-018 và các lớp thực thi](docs/FINANCIAL_RULES.md)
 
-Phase 3.6 giữ Room schema v3, không cần migration. Phí chuyển tiền: **DEFERRED** vì cần liên kết transaction phí, migration và xử lý atomic khi sửa/xóa; form không hiển thị trường phí. Notification parsing, cloud sync, backup/restore, biometrics và Phase 3.8 vẫn ngoài phạm vi. Dừng sau Phase 3.7 để chờ nghiệm thu.
+Phí chuyển tiền còn hoãn vì cần liên kết giao dịch phí, migration và xử lý nguyên tử khi sửa hoặc xóa. Chưa triển khai đồng bộ đám mây, sao lưu, khôi phục hoặc sinh trắc học.
 
 ## Phase 3.7 verification
 
@@ -96,4 +104,4 @@ See [Testing strategy](docs/TESTING_STRATEGY.md) and [Financial test report](doc
 
 ## Phase 3.7 final acceptance
 
-Latest completion evidence: [Final acceptance report](docs/PHASE37_FINAL_ACCEPTANCE.md). Includes actual process kill/reopen, cancellation, races and UI/offline tests on isolated QA databases. Version remains alpha.7/code 11; Phase 3.8 requires user approval.
+Historical evidence for Phase 3.7 is in the [final acceptance report](docs/PHASE37_FINAL_ACCEPTANCE.md). It covers process kill/reopen, cancellation, races and UI/offline tests on isolated QA databases.

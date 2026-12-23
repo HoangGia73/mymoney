@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +49,7 @@ import com.mymoney.app.domain.transaction.TransactionItem
 import com.mymoney.app.model.TransactionType
 import com.mymoney.app.model.asDateLabel
 import com.mymoney.app.model.asVnd
+import com.mymoney.app.ui.transaction.HistoryDay
 import com.mymoney.app.ui.components.ChoiceDialog
 import com.mymoney.app.ui.components.EmptyContent
 import com.mymoney.app.ui.components.Glyph
@@ -68,6 +71,8 @@ import java.util.Locale
 
 private enum class EditorDialog { ACCOUNT, DESTINATION, CATEGORY, DATE }
 private enum class HistoryDialog { ACCOUNT, CATEGORY, START, END }
+private val PostingTime = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")
+private val OccurrenceTime = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
 private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
@@ -81,16 +86,6 @@ internal fun TransactionEditorScreen(
   onSave: (TransactionDraft) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  if (data == null) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-    return
-  }
-  if (data is FinancialResult.Failure) {
-    ScreenColumn(modifier) { ErrorCard("Không thể tải biểu mẫu", data.error.messageVi, onBack) }
-    return
-  }
-  data as FinancialResult.Success
-  val source = data.value
   val initialLocal = initial?.occurredAt?.atZone(FinanceZone)
   var typeName by rememberSaveable(initial?.id) { mutableStateOf(initial?.type?.name ?: TransactionType.EXPENSE.name) }
   var amountText by rememberSaveable(initial?.id) { mutableStateOf(initial?.amount?.toString().orEmpty()) }
@@ -103,16 +98,27 @@ internal fun TransactionEditorScreen(
   }
   var note by rememberSaveable(initial?.id) { mutableStateOf(initial?.note.orEmpty()) }
   var dialog by rememberSaveable { mutableStateOf<EditorDialog?>(null) }
+  if (data == null) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    return
+  }
+  if (data is FinancialResult.Failure) {
+    ScreenColumn(modifier) { ErrorCard("Không thể tải biểu mẫu", data.error.messageVi, onBack) }
+    return
+  }
+  data as FinancialResult.Success
+  val source = data.value
   val type = TransactionType.valueOf(typeName)
   val account = source.accounts.find { it.id == accountId }
   val destination = source.accounts.find { it.id == destinationId }
   val transfer = type == TransactionType.TRANSFER
   val categoryType = if (type == TransactionType.INCOME) CategoryType.INCOME else CategoryType.EXPENSE
-  val categories = source.categories.filter { it.type == categoryType }
+  val categories = remember(source.categories, categoryType) { source.categories.filter { it.type == categoryType } }
   val category = categories.find { it.id == categoryId }
+  val integerFormat = remember { NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")) }
   val amount = amountText.toLongOrNull()
-  val date = runCatching { LocalDate.parse(dateText) }.getOrNull()
-  val time = runCatching { LocalTime.parse(timeText, TimeFormat) }.getOrNull()
+  val date = remember(dateText) { runCatching { LocalDate.parse(dateText) }.getOrNull() }
+  val time = remember(timeText) { runCatching { LocalTime.parse(timeText, TimeFormat) }.getOrNull() }
   val occurredAt = if (date != null && time != null) date.atTime(time).atZone(FinanceZone).toInstant() else null
   val projected = if (amount != null && account != null)
     com.mymoney.app.domain.transaction.projectedBalance(account.balance, account.id, initial, type, account.id, destinationId, amount) else null
@@ -139,7 +145,7 @@ internal fun TransactionEditorScreen(
         }
       } else Text("Loại giao dịch: ${type.label}", style = MaterialTheme.typography.titleMedium)
       OutlinedTextField(
-        value = amount?.let { NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN")).format(it) } ?: amountText,
+        value = amount?.let { integerFormat.format(it) } ?: amountText,
         onValueChange = { value -> val digits = value.filter(Char::isDigit); if (digits.length <= 19) amountText = digits },
         label = { Text("Số tiền (VND)") },
         supportingText = { Text(if (amount != null && amount > 0L) amount.asVnd() else "Chỉ nhập số nguyên dương") },
@@ -205,7 +211,7 @@ internal fun TransactionEditorScreen(
 
 @Composable
 internal fun TransactionHistoryScreen(
-  state: FinancialResult<List<TransactionItem>>?,
+  state: FinancialResult<List<HistoryDay>>?,
   filter: TransactionFilter,
   editorData: FinancialResult<TransactionEditorData>?,
   today: LocalDate,
@@ -216,6 +222,8 @@ internal fun TransactionHistoryScreen(
   modifier: Modifier = Modifier,
 ) {
   var dialog by rememberSaveable { mutableStateOf<HistoryDialog?>(null) }
+  // Register the list state even while Room is loading the restored filter.
+  val listState = rememberLazyListState()
   val data = (editorData as? FinancialResult.Success)?.value
   val account = data?.accounts?.find { it.id == filter.accountId }
   val category = data?.categories?.find { it.id == filter.categoryId }
@@ -250,17 +258,22 @@ internal fun TransactionHistoryScreen(
       is FinancialResult.Failure -> Box(Modifier.padding(Space.page)) { ErrorCard("Không thể tải lịch sử", state.error.messageVi) }
       is FinancialResult.Success -> if (state.value.isEmpty()) Box(Modifier.padding(Space.page)) {
         MoneyCard { EmptyContent(Glyph.RECEIPT, "Chưa có giao dịch", "Thử thay đổi bộ lọc hoặc thêm giao dịch mới.") }
-      } else HistoryList(state.value, onOpen)
+      } else HistoryList(state.value, listState, onOpen)
     }
   }
-  val accounts = listOf<TransactionAccount?>(null) + data?.accounts.orEmpty()
-  val categories = listOf<TransactionCategory?>(null) + data?.categories.orEmpty().filter {
-    filter.type == null || (filter.type == TransactionType.INCOME && it.type == CategoryType.INCOME) ||
-      (filter.type == TransactionType.EXPENSE && it.type == CategoryType.EXPENSE)
-  }
   when (dialog) {
-    HistoryDialog.ACCOUNT -> ChoiceDialog("Tài khoản", accounts, account, { it?.name ?: "Tất cả" }, { onFilter(filter.copy(accountId = it?.id)); dialog = null }, { dialog = null })
-    HistoryDialog.CATEGORY -> ChoiceDialog("Danh mục", categories, category, { it?.name ?: "Tất cả" }, { onFilter(filter.copy(categoryId = it?.id)); dialog = null }, { dialog = null })
+    HistoryDialog.ACCOUNT -> ChoiceDialog(
+      "Tài khoản", listOf<TransactionAccount?>(null) + data?.accounts.orEmpty(), account, { it?.name ?: "Tất cả" },
+      { onFilter(filter.copy(accountId = it?.id)); dialog = null }, { dialog = null },
+    )
+    HistoryDialog.CATEGORY -> {
+      val categories = listOf<TransactionCategory?>(null) + data?.categories.orEmpty().filter {
+        filter.type == null || (filter.type == TransactionType.INCOME && it.type == CategoryType.INCOME) ||
+          (filter.type == TransactionType.EXPENSE && it.type == CategoryType.EXPENSE)
+      }
+      ChoiceDialog("Danh mục", categories, category, { it?.name ?: "Tất cả" },
+        { onFilter(filter.copy(categoryId = it?.id)); dialog = null }, { dialog = null })
+    }
     HistoryDialog.START -> TransactionDateDialog(filter.customStart ?: today, today, { onFilter(filter.copy(customStart = it)); dialog = null }, { dialog = null })
     HistoryDialog.END -> TransactionDateDialog(filter.customEnd ?: today, today, { onFilter(filter.copy(customEnd = it)); dialog = null }, { dialog = null })
     null -> Unit
@@ -268,12 +281,11 @@ internal fun TransactionHistoryScreen(
 }
 
 @Composable
-private fun HistoryList(entries: List<TransactionItem>, onOpen: (String) -> Unit) {
-  val grouped = remember(entries) { entries.groupBy { it.occurredAt.atZone(FinanceZone).toLocalDate() } }
-  LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.page), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+private fun HistoryList(grouped: List<HistoryDay>, state: LazyListState, onOpen: (String) -> Unit) {
+  LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = androidx.compose.foundation.layout.PaddingValues(Space.page), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
     grouped.forEach { (date, dayItems) ->
-      item(key = "date-$date") { Text(date.asDateLabel(), style = MaterialTheme.typography.titleMedium) }
-      items(dayItems, key = TransactionItem::id) { item -> TransactionRow(item) { onOpen(item.id) } }
+      item(key = "date-$date", contentType = "date") { Text(date.asDateLabel(), style = MaterialTheme.typography.titleMedium) }
+      items(dayItems, key = TransactionItem::id, contentType = { "posting" }) { item -> TransactionRow(item) { onOpen(item.id) } }
     }
   }
 }
@@ -327,11 +339,11 @@ internal fun TransactionDetailScreen(
             DetailLine("Tài khoản đích", item.destinationName ?: "Không rõ")
             DetailLine("Tổng tiền trừ từ nguồn", item.amount.privateVnd(balancesVisible))
           } else DetailLine("Danh mục", item.categoryName ?: "Không áp dụng")
-          DetailLine("Thời điểm", item.occurredAt.atZone(FinanceZone).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")))
+          DetailLine("Thời điểm", item.occurredAt.atZone(FinanceZone).format(OccurrenceTime))
           DetailLine("Ghi chú", item.note ?: "—")
-          DetailLine("Nguồn", item.source.name)
-          DetailLine("Tạo lúc", item.createdAt.atZone(FinanceZone).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")))
-          if (item.updatedAt != item.createdAt) DetailLine("Cập nhật", item.updatedAt.atZone(FinanceZone).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")))
+          DetailLine("Nguồn", if (item.source == com.mymoney.app.domain.model.TransactionSource.BANK_NOTIFICATION) "Thông báo ngân hàng" else "Nhập tay")
+          DetailLine("Tạo lúc", item.createdAt.atZone(FinanceZone).format(PostingTime))
+          if (item.updatedAt != item.createdAt) DetailLine("Cập nhật", item.updatedAt.atZone(FinanceZone).format(PostingTime))
         }
         if (item.editable) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
           Button(onClick = { onEdit(item) }, enabled = !deleting, modifier = Modifier.weight(1f)) { Text("Chỉnh sửa") }

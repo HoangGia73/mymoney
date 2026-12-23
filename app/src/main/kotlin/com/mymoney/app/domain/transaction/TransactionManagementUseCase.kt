@@ -5,6 +5,7 @@ import com.mymoney.app.data.repository.TransactionRepository
 import com.mymoney.app.domain.finance.AdjustmentReceipt
 import com.mymoney.app.domain.finance.DeleteReceipt
 import com.mymoney.app.domain.finance.EditReceipt
+import com.mymoney.app.domain.finance.FinancialOverview
 import com.mymoney.app.domain.finance.FinancialEngine
 import com.mymoney.app.domain.finance.FinancialError
 import com.mymoney.app.domain.finance.FinancialResult
@@ -14,6 +15,7 @@ import com.mymoney.app.model.TransactionType
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
@@ -23,13 +25,17 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 internal class TransactionManagementUseCase(
   private val repository: TransactionRepository,
   private val engine: FinancialEngine,
+  private val sharedOverview: Flow<FinancialResult<FinancialOverview>?>? = null,
 ) {
-  fun observeEditorData(): Flow<FinancialResult<TransactionEditorData>> = combine(
+  fun observeEditorData() = editorState().filterNotNull()
+
+  fun editorState(): Flow<FinancialResult<TransactionEditorData>?> = combine(
     repository.observeIncomeCategories(),
     repository.observeExpenseCategories(),
-    engine.observeOverview(engine.cycles.current()),
+    (sharedOverview ?: engine.observeOverview(engine.cycles.current())),
   ) { income, expense, overview ->
     when (overview) {
+      null -> null
       is FinancialResult.Failure -> overview
       is FinancialResult.Success -> FinancialResult.Success(
         TransactionEditorData(
@@ -49,17 +55,16 @@ internal class TransactionManagementUseCase(
 
   @OptIn(ExperimentalCoroutinesApi::class)
   fun observeHistory(filters: Flow<TransactionFilter>): Flow<FinancialResult<List<TransactionItem>>> =
-    filters.flatMapLatest { filter ->
-      val (start, end) = range(filter)
-      repository.observeHistory(
-        filter.type?.name,
-        filter.accountId,
-        filter.categoryId,
-        start?.toEpochMilli(),
-        end?.toEpochMilli(),
-        filter.search,
-      ).map { rows -> FinancialResult.Success(rows.map { it.toItem() }) as FinancialResult<List<TransactionItem>> }
-    }.catch { emit(FinancialResult.Failure(FinancialError.DATABASE_ERROR)) }
+    filters.flatMapLatest { historyFor(it) }
+
+  fun historyFor(filter: TransactionFilter): Flow<FinancialResult<List<TransactionItem>>> {
+    val (start, end) = range(filter)
+    return repository.observeHistory(
+      filter.type?.name, filter.accountId, filter.categoryId,
+      start?.toEpochMilli(), end?.toEpochMilli(), filter.search,
+    ).map { rows -> FinancialResult.Success(rows.map { it.toItem() }) as FinancialResult<List<TransactionItem>> }
+      .catch { emit(FinancialResult.Failure(FinancialError.DATABASE_ERROR)) }
+  }
 
   fun observeDetail(id: String): Flow<FinancialResult<TransactionItem?>> =
     repository.observeDetail(id).map { FinancialResult.Success(it?.toItem()) as FinancialResult<TransactionItem?> }

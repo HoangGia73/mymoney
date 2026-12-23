@@ -10,10 +10,13 @@ import com.mymoney.app.domain.model.FinancialWindow
 import com.mymoney.app.domain.model.LedgerDirection
 import com.mymoney.app.domain.model.TransactionSource
 import com.mymoney.app.model.TransactionType
+import com.mymoney.app.domain.transaction.TransactionDraft
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -67,6 +70,11 @@ internal class FinancialEngine(
     AdjustmentReceipt(result.operationId.toString(), difference, actualBalance)
   }
 
+  private fun TransactionEntity.requireEditable() {
+    requireFinancial(source == TransactionSource.MANUAL || externalReference?.startsWith("bank-v1:") == true,
+      UNSUPPORTED_TRANSACTION)
+  }
+
   suspend fun editTransaction(
     transactionId: String,
     expectedUpdatedAt: Instant,
@@ -77,8 +85,8 @@ internal class FinancialEngine(
     note: String? = null,
   ): FinancialResult<EditReceipt> = repository.transaction {
     val original = repository.transaction(transactionId) ?: throw FinancialRuleViolation(UNSUPPORTED_TRANSACTION)
+    original.requireEditable()
     requireFinancial(original.updatedAt == expectedUpdatedAt, STALE_TRANSACTION)
-    requireFinancial(original.source == TransactionSource.MANUAL, UNSUPPORTED_TRANSACTION)
     requireFinancial(original.type == TransactionType.INCOME || original.type == TransactionType.EXPENSE, UNSUPPORTED_TRANSACTION)
     requireFinancial(amount > 0L, INVALID_AMOUNT)
     validateTime(occurredAt)
@@ -112,8 +120,8 @@ internal class FinancialEngine(
     expectedUpdatedAt: Instant,
   ): FinancialResult<DeleteReceipt> = repository.transaction {
     val header = repository.transaction(transactionId) ?: throw FinancialRuleViolation(UNSUPPORTED_TRANSACTION)
+    header.requireEditable()
     requireFinancial(header.updatedAt == expectedUpdatedAt, STALE_TRANSACTION)
-    requireFinancial(header.source == TransactionSource.MANUAL, UNSUPPORTED_TRANSACTION)
     requireFinancial(header.type == TransactionType.INCOME || header.type == TransactionType.EXPENSE, UNSUPPORTED_TRANSACTION)
     repository.validateStorage()
     val entries = repository.entries(transactionId)
@@ -133,8 +141,9 @@ internal class FinancialEngine(
     note: String? = null,
   ): FinancialResult<EditReceipt> = repository.transaction {
     val original = repository.transaction(transactionId) ?: throw FinancialRuleViolation(UNSUPPORTED_TRANSACTION)
+    original.requireEditable()
     requireFinancial(original.updatedAt == expectedUpdatedAt, STALE_TRANSACTION)
-    requireFinancial(original.source == TransactionSource.MANUAL && original.type == TransactionType.TRANSFER, UNSUPPORTED_TRANSACTION)
+    requireFinancial(original.type == TransactionType.TRANSFER, UNSUPPORTED_TRANSACTION)
     requireFinancial(sourceId != destinationId, SAME_ACCOUNT_TRANSFER)
     requireFinancial(amount > 0L, INVALID_AMOUNT)
     validateTime(occurredAt)
@@ -162,15 +171,16 @@ internal class FinancialEngine(
       LedgerMovement(it.accountId, transactionId, occurredAt, candidate.createdAt, it.direction, amount)
     }
     validateProposedBalances(accounts.values.toList(), proposed)
-    validateProposedTotals(repository.transactions().filterNot { it.id == transactionId } + candidate)
+    validateProposedTotals(transactionId, candidate)
     repository.replacePosting(candidate, entries)
     EditReceipt(transactionId, candidate.updatedAt)
   }
 
   suspend fun deleteTransfer(transactionId: String, expectedUpdatedAt: Instant): FinancialResult<DeleteReceipt> = repository.transaction {
     val header = repository.transaction(transactionId) ?: throw FinancialRuleViolation(UNSUPPORTED_TRANSACTION)
+    header.requireEditable()
     requireFinancial(header.updatedAt == expectedUpdatedAt, STALE_TRANSACTION)
-    requireFinancial(header.source == TransactionSource.MANUAL && header.type == TransactionType.TRANSFER, UNSUPPORTED_TRANSACTION)
+    requireFinancial(header.type == TransactionType.TRANSFER, UNSUPPORTED_TRANSACTION)
     repository.validateStorage()
     val entries = repository.entries(transactionId)
     requireFinancial(entries.size == 2 && entries.map { it.direction }.toSet() == LedgerDirection.entries.toSet(), DATA_INTEGRITY_ERROR)
@@ -181,7 +191,7 @@ internal class FinancialEngine(
       val account = accounts.find { it.id == entry.accountId } ?: throw FinancialRuleViolation(DATA_INTEGRITY_ERROR)
       requireFinancial(account.isActive || balances.getValue(account.id) == 0L, ACCOUNT_INACTIVE)
     }
-    validateProposedTotals(repository.transactions().filterNot { it.id == transactionId })
+    validateProposedTotals(transactionId)
     repository.deletePosting(header, entries, now())
     DeleteReceipt(transactionId)
   }
@@ -202,13 +212,22 @@ internal class FinancialEngine(
     .catch { failure -> emit(repository.withFinancialResult { throw failure }) }
     .distinctUntilChanged()
 
+  // UI collectors must not present the previous balance as current while replay is pending.
+  // Only reads use latest-wins cancellation. Financial commands retain their transaction lifetime.
+  @OptIn(ExperimentalCoroutinesApi::class)
+  fun overviewState(window: FinancialWindow): Flow<FinancialResult<FinancialOverview>?> =
+    repository.balanceChanges().transformLatest {
+      emit(null)
+      emit(getOverview(window))
+    }.catch { failure -> emit(repository.withFinancialResult { throw failure }) }
+
   suspend fun getOverview(window: FinancialWindow = cycles.current()): FinancialResult<FinancialOverview> =
     repository.transaction { overview(window) }
 
   private suspend fun overview(window: FinancialWindow): FinancialOverview {
     requireFinancial(window.startInclusive < window.endExclusive, INVALID_TRANSACTION_DATE)
-    val balances = snapshot()
     val accounts = repository.accounts()
+    val balances = snapshot(accounts)
     requireFinancial(accounts.filterNot { it.isActive }.all { balances.byAccount[it.id] == 0L }, DATA_INTEGRITY_ERROR)
     val byId = accounts.associateBy(AccountEntity::id)
     val active = accounts.filter(AccountEntity::isActive).map { account ->
@@ -216,11 +235,10 @@ internal class FinancialEngine(
         balances.byAccount.getValue(account.id), account.openingBalance, account.openingAt,
         account.icon, account.color, account.sortOrder)
     }
-    val headers = repository.transactions()
-    val categories = headers.mapNotNull(TransactionEntity::categoryId).distinct().associateWith { id ->
+    val categories = repository.categoryIds().associateWith { id ->
       repository.category(id) ?: throw FinancialRuleViolation(DATA_INTEGRITY_ERROR)
     }
-    val inWindow = headers.filter { it.occurredAt in window }
+    val inWindow = repository.reporting(window)
     var income = 0L
     var expense = 0L
     val expenseGroups = linkedMapOf<String, Long>()
@@ -235,10 +253,7 @@ internal class FinancialEngine(
         TransactionType.TRANSFER, TransactionType.ADJUSTMENT -> Unit
       }
     }
-    val recent = headers.sortedWith(
-      compareByDescending<TransactionEntity> { it.occurredAt }
-        .thenByDescending { it.createdAt }.thenByDescending { it.id },
-    ).take(5).map { header ->
+    val recent = repository.recent().map { header ->
       val entries = repository.entries(header.id)
       val source = entries.firstOrNull { it.direction == LedgerDirection.OUT } ?: entries.firstOrNull()
       val destination = entries.firstOrNull { it.direction == LedgerDirection.IN }
@@ -273,9 +288,11 @@ internal class FinancialEngine(
     BalanceCalculator.balance(account.openingBalance, account.openingAt, repository.timeline(accountId), asOf)
   }
 
-  private suspend fun snapshot(): BalanceSnapshot {
+  suspend fun getBalances() = repository.transaction { snapshot() }
+
+  private suspend fun snapshot(existing: List<AccountEntity>? = null): BalanceSnapshot {
     repository.validateStorage()
-    val accounts = repository.accounts()
+    val accounts = existing ?: repository.accounts()
     val timelines = repository.timeline().groupBy(LedgerMovement::accountId)
     return balances(accounts, timelines)
   }
@@ -300,6 +317,8 @@ internal class FinancialEngine(
     if (previous != null) return replay(posting, previous)
     val deleted = repository.tombstone(id)
     if (deleted != null) {
+      requireFinancial(repository.bankOperation(id) == (posting.source == TransactionSource.BANK_NOTIFICATION),
+        DUPLICATE_OPERATION_CONFLICT)
       requireFinancial(
         deleted.type == posting.type && deleted.amount == posting.amount && deleted.categoryId == posting.categoryId &&
           deleted.occurredAt == posting.occurredAt && deleted.note == posting.note &&
@@ -309,6 +328,40 @@ internal class FinancialEngine(
       return posting.receipt()
     }
 
+    val plan = prepare(posting)
+    repository.insertPosting(plan.header, plan.entries)
+    return posting.receipt()
+  }
+
+  private data class Plan(
+    val header: TransactionEntity, val entries: List<LedgerEntryEntity>, val balances: BalanceSnapshot,
+  )
+
+  private fun bankPosting(id: UUID, reference: String, draft: TransactionDraft): Posting {
+    requireFinancial(reference.isNotBlank(), DUPLICATE_OPERATION_CONFLICT)
+    val legs = when (draft.type) {
+      TransactionType.INCOME -> mapOf(draft.accountId to LedgerDirection.IN)
+      TransactionType.EXPENSE -> mapOf(draft.accountId to LedgerDirection.OUT)
+      TransactionType.TRANSFER -> mapOf(draft.accountId to LedgerDirection.OUT,
+        (draft.destinationId ?: throw FinancialRuleViolation(ACCOUNT_NOT_FOUND)) to LedgerDirection.IN)
+      TransactionType.ADJUSTMENT -> throw FinancialRuleViolation(UNSUPPORTED_TRANSACTION)
+    }
+    return Posting(id, draft.type, draft.amount, draft.occurredAt, draft.note?.trim()?.ifEmpty { null },
+      draft.categoryId, legs, reference)
+  }
+
+  suspend fun previewBank(id: UUID, reference: String, draft: TransactionDraft) = repository.transaction {
+    prepare(bankPosting(id, reference, draft)).balances
+  }
+
+  // Called inside the import repository's Room transaction. Propagate any failure to its outer rollback.
+  suspend fun postBank(id: UUID, reference: String, draft: TransactionDraft): PostingReceipt {
+    repository.requireTransaction()
+    return postWithinTransaction(bankPosting(id, reference, draft))
+  }
+
+  private suspend fun prepare(posting: Posting): Plan {
+    val id = posting.id.toString()
     requireFinancial(posting.amount > 0L, INVALID_AMOUNT)
     requireFinancial(posting.type != TransactionType.TRANSFER || posting.directions.size == 2, SAME_ACCOUNT_TRANSFER)
     val now = now()
@@ -334,7 +387,15 @@ internal class FinancialEngine(
       requireFinancial(direction != LedgerDirection.OUT || posting.amount <= updated.getValue(account.id), INSUFFICIENT_BALANCE)
       val movement = LedgerMovement(account.id, id, posting.occurredAt, createdAt, direction, posting.amount)
       updated[account.id] = checkProposedAmount {
-        BalanceCalculator.projectedBalance(account.openingBalance, account.openingAt, timelines[account.id].orEmpty() + movement)
+        val history = timelines[account.id].orEmpty()
+        // nextCreatedAt places this movement after every tie. All earlier prefixes were checked above.
+        if (history.none { it.occurredAt > posting.occurredAt }) {
+          val current = updated.getValue(account.id)
+          if (direction == LedgerDirection.IN) Math.addExact(current, posting.amount)
+          else Math.subtractExact(current, posting.amount)
+        } else {
+          BalanceCalculator.projectedBalance(account.openingBalance, account.openingAt, history + movement)
+        }
       }
     }
     val totalAfter = checkProposedAmount { BalanceCalculator.total(updated.values) }
@@ -342,13 +403,13 @@ internal class FinancialEngine(
 
     val header = TransactionEntity(
       id = id, type = posting.type, amount = posting.amount, categoryId = posting.categoryId,
+      source = posting.source, externalReference = posting.reference,
       occurredAt = posting.occurredAt, note = posting.note, createdAt = createdAt, updatedAt = createdAt,
     )
     val entries = posting.directions.map { (accountId, direction) ->
       LedgerEntryEntity(transactionId = id, accountId = accountId, direction = direction, amount = posting.amount, createdAt = createdAt)
     }
-    repository.insertPosting(header, entries)
-    return posting.receipt()
+    return Plan(header, entries, BalanceSnapshot(updated, totalAfter))
   }
 
   private suspend fun replay(posting: Posting, previous: TransactionEntity): PostingReceipt {
@@ -358,7 +419,7 @@ internal class FinancialEngine(
     requireFinancial(
       previous.type == posting.type && previous.amount == posting.amount && previous.occurredAt == posting.occurredAt &&
         previous.categoryId == posting.categoryId && previous.note == posting.note &&
-        previous.source == TransactionSource.MANUAL && previous.externalReference == null &&
+        previous.source == posting.source && previous.externalReference == posting.reference &&
         entries.associate { it.accountId to it.direction } == posting.directions,
       DUPLICATE_OPERATION_CONFLICT,
     )
@@ -416,7 +477,7 @@ internal class FinancialEngine(
     validateStoredTime(window.endExclusive)
     var income = 0L
     var expense = 0L
-    for (transaction in repository.transactions(window)) {
+    for (transaction in repository.reporting(window)) {
       requireFinancial(transaction.amount > 0L, DATA_INTEGRITY_ERROR)
       when (transaction.type) {
         TransactionType.INCOME -> income = Math.addExact(income, transaction.amount)
@@ -457,7 +518,7 @@ internal class FinancialEngine(
       candidateEntry.direction, candidateEntry.amount,
     )
     validateProposedBalances(accounts, proposed)
-    validateProposedTotals(repository.transactions().filterNot { it.id == transactionId } + candidate)
+    validateProposedTotals(transactionId, candidate)
     requireFinancial(byId.containsKey(candidateEntry.accountId), ACCOUNT_NOT_FOUND)
   }
 
@@ -467,7 +528,7 @@ internal class FinancialEngine(
     val balances = validateProposedBalances(accounts, proposed)
     val account = accounts.find { it.id == accountId } ?: throw FinancialRuleViolation(DATA_INTEGRITY_ERROR)
     requireFinancial(account.isActive || balances.getValue(accountId) == 0L, ACCOUNT_INACTIVE)
-    validateProposedTotals(repository.transactions().filterNot { it.id == transactionId })
+    validateProposedTotals(transactionId)
   }
 
   private fun validateProposedBalances(
@@ -485,15 +546,21 @@ internal class FinancialEngine(
     return balances
   }
 
-  private fun validateProposedTotals(transactions: List<TransactionEntity>) {
-    val totals = mutableMapOf<FinancialWindow, Pair<Long, Long>>()
-    transactions.forEach { header ->
-      if (header.type != TransactionType.INCOME && header.type != TransactionType.EXPENSE) return@forEach
-      val window = cycles.containing(header.occurredAt)
-      val before = totals[window] ?: (0L to 0L)
-      totals[window] = checkProposedAmount {
-        if (header.type == TransactionType.INCOME) Math.addExact(before.first, header.amount) to before.second
-        else before.first to Math.addExact(before.second, header.amount)
+  private suspend fun validateProposedTotals(excluded: String, candidate: TransactionEntity? = null) {
+    // Every amount is positive. Adding the candidate first in its cycle preserves overflow detection.
+    var window: FinancialWindow? = null
+    var income = 0L
+    var expense = 0L
+    for (row in repository.proposed(excluded)) {
+      if (window == null || row.occurredAt >= window.endExclusive) {
+        window = cycles.containing(row.occurredAt)
+        val extra = candidate?.takeIf { it.occurredAt in window }
+        income = if (extra?.type == TransactionType.INCOME) extra.amount else 0L
+        expense = if (extra?.type == TransactionType.EXPENSE) extra.amount else 0L
+      }
+      checkProposedAmount {
+        if (row.type == TransactionType.INCOME) income = Math.addExact(income, row.amount)
+        else expense = Math.addExact(expense, row.amount)
       }
     }
   }
@@ -509,7 +576,9 @@ internal class FinancialEngine(
     val note: String?,
     val categoryId: String?,
     val directions: Map<String, LedgerDirection>,
+    val reference: String? = null,
   ) {
+    val source get() = if (reference == null) TransactionSource.MANUAL else TransactionSource.BANK_NOTIFICATION
     fun receipt() = PostingReceipt(id, type, amount, occurredAt)
   }
 }

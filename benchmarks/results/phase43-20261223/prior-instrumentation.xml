@@ -1,0 +1,77 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="29" failures="0" errors="0" skipped="0" time="0.000" timestamp="2026-12-23T06:59:04" hostname="localhost">
+  <testsuite name="com.mymoney.app.notification.BankMappingIntegrationTest" tests="7" failures="0" errors="0" skipped="0" time="1.485" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="legacyProofOneTimeChoiceAndAmbiguousMatches" classname="com.mymoney.app.notification.BankMappingIntegrationTest" time="0.326" />
+    <testcase name="concurrentDuplicatesAndAtomicWalletEdit" classname="com.mymoney.app.notification.BankMappingIntegrationTest" time="0.196" />
+    <testcase name="tamperedMappingDoesNotMatchOrAllowASecondIdentity" classname="com.mymoney.app.notification.BankMappingIntegrationTest" time="0.071" />
+    <testcase name="changeDisableArchiveAndUnlinkReevaluatePendingWithoutMovingHistory" classname="com.mymoney.app.notification.BankMappingIntegrationTest" time="0.202" />
+    <testcase name="twoTechWalletsSameSuffixDuplicateRollbackAndCiphertext" classname="com.mymoney.app.notification.BankMappingIntegrationTest" time="0.239" />
+    <testcase name="bothEndpointsAndIncomingFirstNeedFullBankEvidence" classname="com.mymoney.app.notification.BankMappingIntegrationTest" time="0.347" />
+    <testcase name="identicalNumbersAtDifferentBanksCanBeOppositeTransferEndpoints" classname="com.mymoney.app.notification.BankMappingIntegrationTest" time="0.104" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.data.local.AccountManagementTest" tests="4" failures="0" errors="0" skipped="0" time="0.159" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="addEditOrderArchiveRestoreAndWalletFlowUseRealBalances" classname="com.mymoney.app.data.local.AccountManagementTest" time="0.059" />
+    <testcase name="setupIsAtomicPersistentAndDoesNotCreateIncome" classname="com.mymoney.app.data.local.AccountManagementTest" time="0.036" />
+    <testcase name="historyLocksOpeningBalanceAndArchivedAccountRejectsNewPosting" classname="com.mymoney.app.data.local.AccountManagementTest" time="0.039" />
+    <testcase name="setupAcceptsAllZeroAndRejectsNegativeOrOverflowWithoutPartialWrites" classname="com.mymoney.app.data.local.AccountManagementTest" time="0.025" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.data.local.AccountMigrationTest" tests="3" failures="0" errors="0" skipped="0" time="0.283" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="migration3To4KeepsHistoryBalancesAndGuardsWithoutInferringLinks" classname="com.mymoney.app.data.local.AccountMigrationTest" time="0.166" />
+    <testcase name="migration1To2PreservesAccountsAndAddsIncompleteSetupStateWithoutHistory" classname="com.mymoney.app.data.local.AccountMigrationTest" time="0.059" />
+    <testcase name="migration2To3PreservesStateAndAddsOperationTombstones" classname="com.mymoney.app.data.local.AccountMigrationTest" time="0.058" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.data.local.Phase383NavigationTest" tests="3" failures="0" errors="0" skipped="0" time="17.931" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="rapidTabsAndSearchSurviveRecreation" classname="com.mymoney.app.data.local.Phase383NavigationTest" time="6.167" />
+    <testcase name="inboxConfirmationLinksOnlySelectedWalletWithoutPosting" classname="com.mymoney.app.data.local.Phase383NavigationTest" time="5.762" />
+    <testcase name="bankLinkIsMaskedAfterRecreationAndCanBeRemoved" classname="com.mymoney.app.data.local.Phase383NavigationTest" time="6.002" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.notification.CaptureAndAlertsTest" tests="4" failures="0" errors="0" skipped="0" time="1.832" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="transactionNotifications" classname="com.mymoney.app.notification.CaptureAndAlertsTest" time="1.492" />
+    <testcase name="rawBeforeParserAndNoPosting" classname="com.mymoney.app.notification.CaptureAndAlertsTest" time="0.225" />
+    <testcase name="rejectionNeverExtractsUnknownSourceOrStoresSecrets" classname="com.mymoney.app.notification.CaptureAndAlertsTest" time="0.038" />
+    <testcase name="storageFailuresStayIsolated" classname="com.mymoney.app.notification.CaptureAndAlertsTest" time="0.077" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.notification.NotificationInboxTest" tests="3" failures="0" errors="0" skipped="0" time="2.661" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="encryptedDedupReopenAndNoPosting" classname="com.mymoney.app.notification.NotificationInboxTest" time="0.231" />
+    <testcase name="androidExtrasAndUntrustedPackage" classname="com.mymoney.app.notification.NotificationInboxTest" time="0.008" />
+    <testcase name="settingsAndPermissionState" classname="com.mymoney.app.notification.NotificationInboxTest" time="2.422" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.data.local.MyMoneyDatabaseTest" tests="2" failures="0" errors="0" skipped="0" time="0.577" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="privateTestFileKeepsTransactionsAndBalancesAfterReopen" classname="com.mymoney.app.data.local.MyMoneyDatabaseTest" time="0.533" />
+    <testcase name="exportedSchemaMatchesTheOpenedDatabase" classname="com.mymoney.app.data.local.MyMoneyDatabaseTest" time="0.044" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.data.local.FinancialOverviewIntegrationTest" tests="1" failures="0" errors="0" skipped="0" time="0.476" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="eightStepOverviewReconcilesWithWalletAccountAndEditor" classname="com.mymoney.app.data.local.FinancialOverviewIntegrationTest" time="0.476" />
+  </testsuite>
+  <testsuite name="com.mymoney.app.data.local.FinancialEngineTest" tests="2" failures="0" errors="0" skipped="0" time="0.077" timestamp="2026-12-23T06:59:04" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5562" />
+    </properties>
+    <testcase name="transfersUseTwoLegsAndPreserveAssetsAndCycleIncomeAndExpense" classname="com.mymoney.app.data.local.FinancialEngineTest" time="0.045" />
+    <testcase name="backdatedExpenseAndTransferCannotCreateAnIntermediateDeficit" classname="com.mymoney.app.data.local.FinancialEngineTest" time="0.032" />
+  </testsuite>
+</testsuites>

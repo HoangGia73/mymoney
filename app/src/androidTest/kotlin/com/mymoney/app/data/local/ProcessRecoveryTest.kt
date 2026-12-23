@@ -33,6 +33,7 @@ class ProcessRecoveryTest {
       val d=open(); val e=engine(d)
       DatabaseSeed.apply(d,at.minusSeconds(86400))
       val row=checkNotNull(d.accounts().findById(a)); d.accounts().update(row.copy(openingBalance=1000))
+      Phase383PageRecovery.prepare(ctx, at)
       val after=args.getString("afterCommit")=="true"
       d.withTransaction {
         assertTrue(e.transfer(id,a,b,300,at) is FinancialResult.Success)
@@ -51,6 +52,10 @@ class ProcessRecoveryTest {
         assertEquals(if(committed) 700L else 1000L,value(e.getBalance(a)))
         assertEquals(if(committed) 300L else 0L,value(e.getBalance(b)))
         assertFalse(d.transactions().hasInvalidLedger())
+        Phase383PageRecovery.verify(ctx, at)
+        val restored = value(e.getOverview())
+        assertEquals(1000L, restored.totalAssets)
+        assertEquals(if (committed) listOf(id.toString()) else emptyList<String>(), restored.recentTransactions.map { it.id })
         assertTrue(e.transfer(id,a,b,300,at) is FinancialResult.Success)
         assertEquals(1,d.transactions().countAll()); assertEquals(2,d.ledger().listTimeline().size)
         d.openHelper.writableDatabase.query("PRAGMA integrity_check").use { assertTrue(it.moveToFirst()); assertEquals("ok",it.getString(0)) }

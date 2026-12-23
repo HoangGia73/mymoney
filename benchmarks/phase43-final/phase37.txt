@@ -1,0 +1,2 @@
+PASS real process death before commit; reopen + same-ID retry + integrity
+PASS real process death after commit; reopen + same-ID retry + integrity

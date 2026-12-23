@@ -1,0 +1,34 @@
+D:\Code\MyMoney\app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk identical SHA-256 = True
+D:\Code\MyMoney\app\build\outputs\apk\debug\app-debug.apk identical SHA-256 = False
+D:\Code\MyMoney\app\build\outputs\apk\release\app-release-unsigned.apk identical SHA-256 = True
+PASS Room schemas 1-4 unchanged. v5 retains every v4 entity definition
+Release source changes versus 14
+app\src\main\kotlin\com\mymoney\app\data\local\dao\BankImportDao.kt
+app\src\main\kotlin\com\mymoney\app\data\local\dao\TransactionDao.kt
+app\src\main\kotlin\com\mymoney\app\data\local\database\MyMoneyDatabase.kt
+app\src\main\kotlin\com\mymoney\app\data\local\entity\BankImport.kt
+app\src\main\kotlin\com\mymoney\app\data\repository\FinancialRepository.kt
+app\src\main\kotlin\com\mymoney\app\domain\finance\FinancialEngine.kt
+app\src\main\kotlin\com\mymoney\app\domain\transaction\TransactionModels.kt
+app\src\main\kotlin\com\mymoney\app\notification\AccountVault.kt
+app\src\main\kotlin\com\mymoney\app\notification\BankImports.kt
+app\src\main\kotlin\com\mymoney\app\notification\BankReview.kt
+app\src\main\kotlin\com\mymoney\app\notification\CaptureController.kt
+app\src\main\kotlin\com\mymoney\app\notification\InboxMatching.kt
+app\src\main\kotlin\com\mymoney\app\notification\NotificationInbox.kt
+app\src\main\kotlin\com\mymoney\app\ui\screens\account\AccountScreens.kt
+app\src\main\kotlin\com\mymoney\app\ui\screens\settings\InboxWalletActions.kt
+app\src\main\kotlin\com\mymoney\app\ui\screens\settings\NotificationSettings.kt
+app\src\main\kotlin\com\mymoney\app\ui\screens\settings\PendingScreen.kt
+app\src\main\kotlin\com\mymoney\app\ui\screens\transaction\TransactionScreen.kt
+app\schemas\com.mymoney.app.data.local.database.MyMoneyDatabase\5.json
+app\build.gradle.kts
+PASS same single certificate and signature schemes v2/v3 for both alpha.9 variants, alpha.10 and alpha.11
+SHA-256 e996df4ca1212e32b12447263a931b86a7e2dbc2386681b8f97f555ae707eac8 dist\phase43\MyMoney-0.3.0-alpha.10-14-release.apk
+SHA-256 c12b5547a17294c294cafc3f5ada07aa63b091d5a607f3c7b0c972c78cbdd2fb dist\phase421\MyMoney-0.3.0-alpha.9-13-release.apk
+SHA-256 d044a6f382925694ac8ca4c2ba1282495567c25cd2c40ecf3a4385922979ad7c dist\branding\MyMoney-0.3.0-alpha.9-13-icon-release.apk
+SHA-256 be01a993b5af8f92286200cd8d129825c45263358a5db090b71ef02e04655754 dist\phase43\MyMoney-0.3.0-alpha.11-15-release.apk
+PASS no INTERNET or debuggable manifest flag
+PASS unsigned and signed payload match; no checked fixture markers or key/database files
+PASS AArch64 ELF64 load segments aligned >=16KiB: lib/arm64-v8a/libandroidx.graphics.path.so
+JVM ['tests', 'failures', 'errors', 'skipped'] [52, 0, 0, 0]

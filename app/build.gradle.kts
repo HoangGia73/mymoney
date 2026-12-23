@@ -17,8 +17,8 @@ android {
     applicationId = "com.mymoney.app"
     minSdk = 26
     targetSdk = 37
-    versionCode = 11
-    versionName = "0.3.0-alpha.7"
+    versionCode = 15
+    versionName = "0.3.0-alpha.11"
     testInstrumentationRunner = "com.mymoney.app.data.local.DatabaseTestRunner"
   }
 

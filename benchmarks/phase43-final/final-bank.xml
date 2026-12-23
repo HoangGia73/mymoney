@@ -1,0 +1,20 @@
+<?xml version='1.0' encoding='UTF-8' ?>
+<testsuites tests="12" failures="0" errors="0" skipped="0" time="0.000" timestamp="2026-12-23T07:42:06" hostname="localhost">
+  <testsuite name="com.mymoney.app.notification.BankImportTest" tests="12" failures="0" errors="0" skipped="0" time="9.583" timestamp="2026-12-23T07:42:06" hostname="localhost">
+    <properties>
+      <property name="device" value="emulator-5564" />
+    </properties>
+    <testcase name="androidAlertsRespectPermissionAndNoReplay" classname="com.mymoney.app.notification.BankImportTest" time="1.054" />
+    <testcase name="earlierIncomeRequiresReviewWhenDebitAppears" classname="com.mymoney.app.notification.BankImportTest" time="0.228" />
+    <testcase name="pipelinePersistsBeforeCleanupAndUpdatesDoNotRepost" classname="com.mymoney.app.notification.BankImportTest" time="0.220" />
+    <testcase name="ambiguityRequiresExplicitSelectionAndRejectIsInert" classname="com.mymoney.app.notification.BankImportTest" time="0.302" />
+    <testcase name="manualLinkOrDistinctAndInboxExpiry" classname="com.mymoney.app.notification.BankImportTest" time="0.294" />
+    <testcase name="legacyCutoffCycleBoundaryEditDeleteReplayAndNotificationFailure" classname="com.mymoney.app.notification.BankImportTest" time="0.302" />
+    <testcase name="explicitSelectionConflictAndUnmappedBeforeLink" classname="com.mymoney.app.notification.BankImportTest" time="0.367" />
+    <testcase name="pairedCreditFirstMissingDebitRefAndParallelConfirm" classname="com.mymoney.app.notification.BankImportTest" time="0.350" />
+    <testcase name="equalTimeAmountWrongEndpointOrDistantPostNeverPairs" classname="com.mymoney.app.notification.BankImportTest" time="0.222" />
+    <testcase name="rollbackStaleMappingInsufficientFundsAndRetry" classname="com.mymoney.app.notification.BankImportTest" time="0.506" />
+    <testcase name="onlyDebitThenLateCreditDuringCommit" classname="com.mymoney.app.notification.BankImportTest" time="0.208" />
+    <testcase name="composePairReviewPreviewAndSingleConfirmation" classname="com.mymoney.app.notification.BankImportTest" time="5.530" />
+  </testsuite>
+</testsuites>

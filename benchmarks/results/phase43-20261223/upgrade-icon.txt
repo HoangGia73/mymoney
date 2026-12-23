@@ -1,0 +1,21 @@
+{'firstInstallTime': '2026-12-17 15:09:32', 'lastUpdateTime': '2026-12-23 13:23:18', 'versionCode': '13 minSdk=26 targetSdk=37', 'versionName': '0.3.0-alpha.9', 'pkgFlags': '[ HAS_CODE ALLOW_CLEAR_USER_DATA ]'} base.apk d044a6f382925694ac8ca4c2ba1282495567c25cd2c40ecf3a4385922979ad7c
+INSTRUMENTATION_STATUS: qa_checks=balances,assets,cycle,history,integrity,foreign_keys PASS
+INSTRUMENTATION_STATUS: qa_snapshot=accounts=5:c8041e53058d3dffaf2efe11e788148855459275c5820ec44eb9153b327fc102|app_state=1:a088b15a35533f39053779f068bfcba261c755e1116d047596aeb6e2e9c75e0e|categories=15:27f20fe7ca272f0354cdc2545e55453a607997bdc55d5cfb6bb7c32e2d21368f|transactions=4:1896aa65fe7568c1ce210e3beaba02fce0492f5af5de8e2ea9192e0f01d34f66|ledger_entries=5:4f251d3271cb92d13aa5416cd16b7d5bb10770c7c9d04ea9592ccbee9deb32e6|operation_tombstones=1:e3e8632a56a54e242cb6aed644153e6fa8a49ee43ff79a13751a4681986377e4|objects=68e2862366e51adde071ffc8aa39002eff62f6db4141b1fa28b759c1acb01612|history=3ca3b309be447fb511c49729602edda025942ce4833d1784cd5c23bc2233bbf3
+INSTRUMENTATION_STATUS: qa_version=3
+OK (1 test)
+Home amounts: 9 wallet amounts: 5 history empty: False
+Inspected four wallet summaries, openings, dates, cycle totals, histories and mapping visibility
+Updating in place via adb install -r
+{'firstInstallTime': '2026-12-17 15:09:32', 'lastUpdateTime': '2026-12-23 14:05:42', 'versionCode': '14 minSdk=26 targetSdk=37', 'versionName': '0.3.0-alpha.10', 'pkgFlags': '[ HAS_CODE ALLOW_CLEAR_USER_DATA ]'} base.apk e996df4ca1212e32b12447263a931b86a7e2dbc2386681b8f97f555ae707eac8
+INSTRUMENTATION_STATUS: qa_checks=balances,assets,cycle,history,integrity,foreign_keys PASS
+INSTRUMENTATION_STATUS: qa_snapshot=accounts=5:c8041e53058d3dffaf2efe11e788148855459275c5820ec44eb9153b327fc102|app_state=1:a088b15a35533f39053779f068bfcba261c755e1116d047596aeb6e2e9c75e0e|categories=15:27f20fe7ca272f0354cdc2545e55453a607997bdc55d5cfb6bb7c32e2d21368f|transactions=4:1896aa65fe7568c1ce210e3beaba02fce0492f5af5de8e2ea9192e0f01d34f66|ledger_entries=5:4f251d3271cb92d13aa5416cd16b7d5bb10770c7c9d04ea9592ccbee9deb32e6|operation_tombstones=1:e3e8632a56a54e242cb6aed644153e6fa8a49ee43ff79a13751a4681986377e4|objects=68e2862366e51adde071ffc8aa39002eff62f6db4141b1fa28b759c1acb01612|history=3ca3b309be447fb511c49729602edda025942ce4833d1784cd5c23bc2233bbf3
+INSTRUMENTATION_STATUS: qa_version=4
+OK (1 test)
+PASS all six QA tables, schema objects, ordered history, balances, integrity; zero new mappings
+Home amounts: 9 wallet amounts: 5 history empty: False
+Inspected four wallet summaries, openings, dates, cycle totals, histories and mapping visibility
+PASS Home
+PASS History
+PASS Wallet list
+PASS Wallet details
+PASS signed Release 13 -> 14, firstInstallTime unchanged, no uninstall or data clear

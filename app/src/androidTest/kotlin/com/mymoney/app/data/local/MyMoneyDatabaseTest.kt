@@ -265,7 +265,7 @@ class MyMoneyDatabaseTest {
   @Test
   fun exportedSchemaMatchesTheOpenedDatabase() = runBlocking {
     val assets = InstrumentationRegistry.getInstrumentation().context.assets
-    val export = assets.open("com.mymoney.app.data.local.database.MyMoneyDatabase/3.json")
+    val export = assets.open("com.mymoney.app.data.local.database.MyMoneyDatabase/5.json")
       .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
     val schema = withContext(Dispatchers.IO) {
       val database = db.openHelper.readableDatabase
@@ -276,12 +276,13 @@ class MyMoneyDatabaseTest {
       database.version to identity
     }
 
-    assertEquals(3, schema.first)
+    assertEquals(5, schema.first)
     assertEquals(export.getInt("version"), schema.first)
     assertEquals(export.getString("identityHash"), schema.second)
     val tables = export.getJSONArray("entities")
     assertEquals(
-      setOf("accounts", "app_state", "categories", "transactions", "ledger_entries", "operation_tombstones"),
+      setOf("accounts", "app_state", "categories", "transactions", "ledger_entries", "operation_tombstones",
+        "bank_account_mappings", "bank_imports", "bank_import_settings"),
       (0 until tables.length()).map { tables.getJSONObject(it).getString("tableName") }.toSet(),
     )
   }

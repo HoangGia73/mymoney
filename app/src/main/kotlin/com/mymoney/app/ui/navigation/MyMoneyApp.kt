@@ -106,12 +106,12 @@ internal fun MyMoneyApp(
   balancesVisible: Boolean,
   onBalanceVisibilityChange: (Boolean) -> Unit,
   onThemeChange: (ThemeMode) -> Unit,
+  requestedDetail: String? = null,
+  onDetailOpened: () -> Unit = {},
 ) {
   val setupComplete by setupViewModel.setupComplete.collectAsStateWithLifecycle()
-  val walletState by walletViewModel.wallet.collectAsStateWithLifecycle()
-  val archivedState by walletViewModel.archived.collectAsStateWithLifecycle()
   val scope = rememberCoroutineScope()
-  var setupSaving by rememberSaveable { mutableStateOf(false) }
+  var setupSaving by remember { mutableStateOf(false) }
   var setupError by rememberSaveable { mutableStateOf<String?>(null) }
 
   when (setupComplete) {
@@ -134,9 +134,9 @@ internal fun MyMoneyApp(
     )
     true -> CompositionLocalProvider(LocalBalancesVisible provides balancesVisible) {
       MainNavigation(
-        today, themeMode, walletState, archivedState, walletViewModel, editorViewModel,
+        today, themeMode, walletViewModel, editorViewModel,
         transactionUseCase, transactionEditorViewModel, transactionHistoryViewModel,
-        overviewViewModel, onBalanceVisibilityChange, onThemeChange,
+        overviewViewModel, onBalanceVisibilityChange, onThemeChange, requestedDetail, onDetailOpened,
       )
     }
   }
@@ -146,8 +146,6 @@ internal fun MyMoneyApp(
 private fun MainNavigation(
   today: LocalDate,
   themeMode: ThemeMode,
-  walletState: AccountResult<com.mymoney.app.domain.account.WalletSnapshot>?,
-  archivedState: AccountResult<List<com.mymoney.app.domain.account.ManagedAccount>>?,
   walletViewModel: WalletViewModel,
   editorViewModel: AccountEditorViewModel,
   transactionUseCase: TransactionManagementUseCase,
@@ -156,6 +154,8 @@ private fun MainNavigation(
   overviewViewModel: OverviewViewModel,
   onBalanceVisibilityChange: (Boolean) -> Unit,
   onThemeChange: (ThemeMode) -> Unit,
+  requestedDetail: String? = null,
+  onDetailOpened: () -> Unit = {},
 ) {
   var selected by rememberSaveable { mutableStateOf(Destination.HOME) }
   var transactionRouteName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -164,9 +164,9 @@ private fun MainNavigation(
   var adjustmentOperationId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
   var accountRouteName by rememberSaveable { mutableStateOf(AccountRoute.LIST.name) }
   var accountId by rememberSaveable { mutableStateOf<String?>(null) }
-  var saving by rememberSaveable { mutableStateOf(false) }
+  var saving by remember { mutableStateOf(false) }
   var actionError by rememberSaveable { mutableStateOf<String?>(null) }
-  var transactionSaving by rememberSaveable { mutableStateOf(false) }
+  var transactionSaving by remember { mutableStateOf(false) }
   var transactionError by rememberSaveable { mutableStateOf<String?>(null) }
   var deleteCandidateId by rememberSaveable { mutableStateOf<String?>(null) }
   val accountRoute = AccountRoute.valueOf(accountRouteName)
@@ -174,21 +174,36 @@ private fun MainNavigation(
   val destination = if (transactionRoute != null) Destination.TRANSACTION else selected
   val pages = rememberSaveableStateHolder()
   val scope = rememberCoroutineScope()
-  val currentOverview by overviewViewModel.current.collectAsStateWithLifecycle()
-  val selectedOverview by overviewViewModel.selected.collectAsStateWithLifecycle()
-  val selectedCycleIndex by overviewViewModel.selectedIndex.collectAsStateWithLifecycle()
-  val cycleWindows by overviewViewModel.windows.collectAsStateWithLifecycle()
+  // Writes belong to navigation, not to the lifetime of the current read collector.
+  fun submitTransaction(block: suspend () -> Unit) {
+    if (transactionSaving) return
+    transactionSaving = true
+    transactionError = null
+    scope.launch {
+      try { block() } finally { transactionSaving = false }
+    }
+  }
   val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
   val inAccountFlow = destination == Destination.WALLET && accountRoute != AccountRoute.LIST
   fun showRoute(route: AccountRoute, id: String? = accountId) {
+    if (accountRoute == AccountRoute.EDIT) pages.removeState("wallet-$accountRoute-$accountId")
     accountRouteName = route.name
     accountId = id
     actionError = null
   }
   fun showTransaction(route: TransactionRoute?, id: String? = transactionId) {
+    if (transactionRoute == TransactionRoute.EDIT) pages.removeState("transaction-$transactionRoute-$transactionId")
     transactionRouteName = route?.name
     transactionId = id
     transactionError = null
+  }
+  androidx.compose.runtime.LaunchedEffect(requestedDetail, transactionSaving) {
+    if (requestedDetail != null && !transactionSaving) {
+      deleteCandidateId = null
+      selected = Destination.HOME
+      showTransaction(TransactionRoute.DETAIL, requestedDetail)
+      onDetailOpened()
+    }
   }
   val back = {
     when {
@@ -221,10 +236,15 @@ private fun MainNavigation(
     },
   ) { insets ->
     val screen = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()
-    pages.SaveableStateProvider("${destination.name}-${accountRoute.name}-${transactionRoute?.name}") {
+    val pageKey = when (destination) {
+      Destination.WALLET -> "wallet-$accountRoute-${if (inAccountFlow) accountId else null}"
+      Destination.TRANSACTION -> "transaction-$transactionRoute-$transactionId"
+      else -> destination.name
+    }
+    pages.SaveableStateProvider(pageKey) {
       when (destination) {
         Destination.HOME -> HomeScreen(
-          currentOverview,
+          overviewViewModel.current.collectAsStateWithLifecycle().value,
           onHistory = { showTransaction(TransactionRoute.HISTORY, null) },
           onOpenTransaction = { showTransaction(TransactionRoute.DETAIL, it) },
           onOpenAccount = { selected = Destination.WALLET; showRoute(AccountRoute.DETAIL, it) },
@@ -233,7 +253,7 @@ private fun MainNavigation(
         )
         Destination.WALLET -> when (accountRoute) {
           AccountRoute.LIST -> WalletScreen(
-            walletState,
+            walletViewModel.wallet.collectAsStateWithLifecycle().value,
             onAdd = { showRoute(AccountRoute.ADD, null) },
             onOpen = { showRoute(AccountRoute.DETAIL, it) },
             onOrder = { showRoute(AccountRoute.ORDER, null) },
@@ -243,6 +263,7 @@ private fun MainNavigation(
           )
           AccountRoute.ADD -> AccountEditorScreen(
             "Thêm tài khoản", today, null, true, saving, actionError, back,
+            editor = editorViewModel,
             onSave = { draft ->
               scope.launch {
                 saving = true
@@ -258,11 +279,22 @@ private fun MainNavigation(
           AccountRoute.DETAIL, AccountRoute.EDIT -> {
             val id = accountId
             if (id == null) showRoute(AccountRoute.LIST, null) else {
-              val detailViewModel = remember(id) { walletViewModel.detail(id, scope) }
+              val readScope = rememberCoroutineScope()
+              val detailViewModel = remember(id, readScope) { walletViewModel.detail(id, readScope) }
               val detailState by detailViewModel.detail.collectAsStateWithLifecycle()
               if (accountRoute == AccountRoute.DETAIL) {
                 AccountDetailScreen(
                   detailState, saving, actionError, back,
+                  editor = editorViewModel,
+                  changeLink = { change ->
+                    scope.launch {
+                      saving = true
+                      val result = editorViewModel.changeLink(id, change)
+                      actionError = (result as? AccountResult.Failure)?.error?.messageVi
+                      saving = false
+                    }
+                  },
+                  onNext = detailViewModel::next, onPrevious = detailViewModel::previous,
                   onEdit = { showRoute(AccountRoute.EDIT, id) },
                   onArchive = {
                     scope.launch {
@@ -282,6 +314,7 @@ private fun MainNavigation(
                 else AccountEditorScreen(
                   "Chỉnh sửa tài khoản", today, detail.account, detail.canEditFinancialFields,
                   saving, actionError, back,
+                  editor = editorViewModel, bankLink = detail.bankLink,
                   onSave = { draft ->
                     scope.launch {
                       saving = true
@@ -298,62 +331,61 @@ private fun MainNavigation(
             }
           }
           AccountRoute.ORDER -> AccountOrderScreen(
-            accounts = (walletState as? AccountResult.Success)?.value?.accounts.orEmpty(),
+            accounts = (walletViewModel.wallet.collectAsStateWithLifecycle().value as? AccountResult.Success)?.value?.accounts.orEmpty(),
             onBack = back,
             onMove = { id, offset -> scope.launch { walletViewModel.move(id, offset) } },
             modifier = screen,
           )
           AccountRoute.ARCHIVED -> ArchivedAccountsScreen(
-            archivedState,
+            walletViewModel.archived.collectAsStateWithLifecycle().value,
             onBack = back,
             onRestore = { id -> scope.launch { walletViewModel.restore(id) } },
             modifier = screen,
           )
         }
         Destination.TRANSACTION -> {
-          val editorData by transactionEditorViewModel.data.collectAsStateWithLifecycle()
-          val historyState by transactionHistoryViewModel.history.collectAsStateWithLifecycle()
-          val historyFilter by transactionHistoryViewModel.filter.collectAsStateWithLifecycle()
+          val editorData = if (transactionRoute == TransactionRoute.DETAIL) null
+            else transactionEditorViewModel.data.collectAsStateWithLifecycle().value
           when (transactionRoute ?: TransactionRoute.ADD) {
             TransactionRoute.ADD -> TransactionEditorScreen(
               editorData, today, null, transactionSaving, transactionError, back,
               onSave = { draft ->
-                scope.launch {
-                  transactionSaving = true
+                submitTransaction {
                   when (val result = transactionEditorViewModel.create(createOperationId, draft)) {
                     is FinancialResult.Success -> {
+                      pages.removeState("transaction-${TransactionRoute.ADD}-null")
                       createOperationId = UUID.randomUUID().toString()
                       showTransaction(TransactionRoute.HISTORY, null)
                     }
                     is FinancialResult.Failure -> transactionError = result.error.messageVi
                   }
-                  transactionSaving = false
                 }
               },
               modifier = screen,
             )
             TransactionRoute.HISTORY -> TransactionHistoryScreen(
-              historyState, historyFilter, editorData, today, transactionHistoryViewModel::updateFilter,
+              transactionHistoryViewModel.history.collectAsStateWithLifecycle().value,
+              transactionHistoryViewModel.filter.collectAsStateWithLifecycle().value,
+              editorData, today, transactionHistoryViewModel::updateFilter,
               back, { showTransaction(TransactionRoute.DETAIL, it) },
               { showTransaction(TransactionRoute.ADJUST, null) }, screen,
             )
             TransactionRoute.DETAIL, TransactionRoute.EDIT -> {
               val id = transactionId
               if (id == null) showTransaction(TransactionRoute.HISTORY, null) else {
-                val detailViewModel = remember(id) { TransactionDetailViewModel(id, transactionUseCase, scope) }
+                val readScope = rememberCoroutineScope()
+                val detailViewModel = remember(id, readScope) { TransactionDetailViewModel(id, transactionUseCase, readScope) }
                 val detailState by detailViewModel.detail.collectAsStateWithLifecycle()
                 val item = (detailState as? FinancialResult.Success)?.value
                 if (transactionRoute == TransactionRoute.EDIT && item != null) {
                   TransactionEditorScreen(
                     editorData, today, item, transactionSaving, transactionError, back,
                     onSave = { draft ->
-                      scope.launch {
-                        transactionSaving = true
+                      submitTransaction {
                         when (val result = transactionEditorViewModel.edit(id, item.updatedAt, draft)) {
                           is FinancialResult.Success -> showTransaction(TransactionRoute.DETAIL, id)
                           is FinancialResult.Failure -> transactionError = result.error.messageVi
                         }
-                        transactionSaving = false
                       }
                     },
                     modifier = screen,
@@ -367,13 +399,11 @@ private fun MainNavigation(
                     item,
                     onConfirm = {
                       deleteCandidateId = null
-                      scope.launch {
-                        transactionSaving = true
+                      submitTransaction {
                         when (val result = detailViewModel.delete(item.updatedAt)) {
                           is FinancialResult.Success -> showTransaction(TransactionRoute.HISTORY, null)
                           is FinancialResult.Failure -> transactionError = result.error.messageVi
                         }
-                        transactionSaving = false
                       }
                     },
                     onDismiss = { deleteCandidateId = null },
@@ -384,16 +414,15 @@ private fun MainNavigation(
             TransactionRoute.ADJUST -> BalanceAdjustmentScreen(
               editorData, transactionSaving, transactionError, back,
               onSave = { targetAccountId, actual, reason ->
-                scope.launch {
-                  transactionSaving = true
+                submitTransaction {
                   when (val result = transactionEditorViewModel.adjust(adjustmentOperationId, targetAccountId, actual, reason)) {
                     is FinancialResult.Success -> {
+                      pages.removeState("transaction-${TransactionRoute.ADJUST}-null")
                       adjustmentOperationId = UUID.randomUUID().toString()
                       showTransaction(TransactionRoute.HISTORY, null)
                     }
                     is FinancialResult.Failure -> transactionError = result.error.messageVi
                   }
-                  transactionSaving = false
                 }
               },
               modifier = screen,
@@ -401,9 +430,11 @@ private fun MainNavigation(
           }
         }
         Destination.ANALYTICS -> AnalyticsScreen(
-          selectedOverview, cycleWindows, selectedCycleIndex, overviewViewModel::select, screen,
+          overviewViewModel.selected.collectAsStateWithLifecycle().value,
+          overviewViewModel.windows.collectAsStateWithLifecycle().value,
+          overviewViewModel.selectedIndex.collectAsStateWithLifecycle().value, overviewViewModel::select, screen,
         )
-        Destination.SETTINGS -> SettingsScreen(themeMode, onThemeChange, onBalanceVisibilityChange, screen)
+        Destination.SETTINGS -> SettingsScreen(themeMode, onThemeChange, onBalanceVisibilityChange, editorViewModel, screen)
       }
     }
   }
